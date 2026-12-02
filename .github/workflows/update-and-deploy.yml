@@ -12,7 +12,9 @@ on:
       - "src/auth.js"
       - "src/admin.html"
       - "scripts/build_db.py"
-      - "wrangler.jsonc"
+      - "wrangler.example.jsonc"
+      - "package.json"
+      - ".github/workflows/update-and-deploy.yml"
 
 permissions:
   contents: write
