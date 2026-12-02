@@ -1,0 +1,61 @@
+name: Build GeoForge DB, Release & Deploy
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/index.js"
+      - "src/geoip.js"
+      - "src/auth.js"
+      - "src/admin.html"
+      - "scripts/build_db.py"
+      - "wrangler.jsonc"
+
+permissions:
+  contents: write
+
+jobs:
+  build-release-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build binary GeoIP databases
+        run: python scripts/build_db.py
+
+      - name: Publish files to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest"
+          FILES="src/db-v4-global.bin src/db-v6-global.bin src/countries.json dist/db-v4-iran.bin"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" $FILES --clobber
+          else
+            gh release create "$TAG" $FILES --title "Latest GeoForge Databases" --notes "Auto-updated weekly (Global IPv4/IPv6 + Iran PHP binary)."
+          fi
+
+      - name: Prepare wrangler.jsonc from template
+        env:
+          CF_KV_ID: ${{ secrets.CLOUDFLARE_KV_ID }}
+        run: |
+          if [ -z "$CF_KV_ID" ]; then
+            echo "Error: CLOUDFLARE_KV_ID secret is not set!"
+            exit 1
+          fi
+          sed "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/$CF_KV_ID/g" wrangler.example.jsonc > wrangler.jsonc
+
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -1,0 +1,11 @@
+{
+  "name": "geoforge",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-02",
+  "kv_namespaces": [
+    {
+      "binding": "GEOIP_KV",
+      "id": "718ef291fe574df48d5c3010d06cf62d"
+    }
+  ]
+}

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeoForge | پنل مدیریت</title>
+  <style>
+    :root { --bg:#0b1120; --card:rgba(17,24,39,.9); --bd:#1f2937; --tx:#f3f4f6; --mu:#9ca3af; --pr:#3b82f6; --prh:#2563eb; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,Tahoma,sans-serif; }
+    body { margin:0; background:radial-gradient(circle at top,#172554 0%,var(--bg) 55%); color:var(--tx); min-height:100vh; }
+    .wrap { max-width:1040px; margin:0 auto; padding:24px 16px; }
+    .card { background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--bd); border-radius:16px; padding:20px; margin-bottom:16px; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
+    .badge { display:inline-flex; align-items:center; padding:4px 10px; border-radius:99px; font-size:12px; background:#1e293b; border:1px solid #334155; }
+    .badge.ok { color:#34d399; border-color:#065f46; background:#064e3b44; }
+    .badge.off { color:#f87171; border-color:#7f1d1d; background:#7f1d1d44; }
+    .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+    .stat { background:#0f172a; border:1px solid var(--bd); border-radius:12px; padding:14px; }
+    .stat .num { font-size:21px; font-weight:700; color:#60a5fa; margin-top:4px; }
+    .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+    .tab { padding:10px 16px; border-radius:10px; border:1px solid var(--bd); background:#0f172a; color:var(--mu); cursor:pointer; font-size:14px; }
+    .tab.active { background:var(--pr); color:#fff; border-color:var(--pr); }
+    input,select { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #374151; background:#0f172a; color:var(--tx); font-size:14px; outline:none; }
+    input:focus,select:focus { border-color:var(--pr); }
+    button { padding:10px 14px; border-radius:10px; border:none; background:var(--pr); color:#fff; cursor:pointer; font-size:13px; font-weight:600; }
+    button:hover { background:var(--prh); }
+    button.sec { background:#1f2937; border:1px solid #374151; }
+    button.sec:hover { background:#374151; }
+    button.danger { background:#991b1b; }
+    button.danger:hover { background:#dc2626; }
+    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .row > * { flex:1; min-width:150px; }
+    .sw-row { display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid var(--bd); }
+    .sw-row:last-child { border-bottom:none; }
+    input[type="checkbox"] { width:20px; height:20px; accent-color:var(--pr); cursor:pointer; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13px; }
+    th,td { text-align:right; padding:10px 8px; border-bottom:1px solid var(--bd); vertical-align:middle; }
+    th { color:var(--mu); }
+    code { background:#0f172a; padding:3px 6px; border-radius:6px; border:1px solid #1e293b; font-family:ui-monospace,monospace; direction:ltr; display:inline-block; }
+    pre { background:#020617; border:1px solid var(--bd); border-radius:12px; padding:14px; overflow:auto; direction:ltr; text-align:left; font-size:13px; }
+    .hidden { display:none !important; }
+    .toast { position:fixed; bottom:20px; left:20px; background:#10b981; color:#022c22; padding:10px 16px; border-radius:10px; font-weight:700; z-index:99; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="loginView" class="card hidden" style="max-width:400px;margin:80px auto;">
+      <h2>🔐 ورود به پنل GeoForge</h2>
+      <form id="loginForm" style="display:grid;gap:12px;margin-top:14px;">
+        <input type="password" id="loginPassword" placeholder="رمز عبور ادمین" required />
+        <button type="submit">ورود به داشبورد</button>
+        <div id="loginErr" style="color:#f87171;font-size:13px;"></div>
+      </form>
+    </div>
+
+    <div id="appView" class="hidden">
+      <div class="topbar">
+        <div>
+          <h1 style="margin:0 0 8px;">⚡ GeoForge Admin</h1>
+          <span class="badge ok">IPv4 + IPv6 فعال</span>
+          <span class="badge">فیلتر روی دیتابیس واحد جهانی</span>
+        </div>
+        <button class="sec" onclick="logout()">خروج</button>
+      </div>
+
+      <div id="defaultPwWarn" class="card hidden" style="border-color:#92400e;background:#78350f44;padding:12px 16px;font-size:13px;">
+        ⚠️ شما هنوز از رمز پیش‌فرض <code>0000</code> استفاده می‌کنید. لطفاً از تب «تنظیمات و امنیت» رمز خود را تغییر دهید.
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('overview',this)">📊 وضعیت و تست زنده</button>
+        <button class="tab" onclick="switchTab('tokens',this)">🔑 اپ‌ها و توکن‌ها</button>
+        <button class="tab" onclick="switchTab('settings',this)">⚙️ تنظیمات و امنیت</button>
+      </div>
+
+      <div id="tab-overview">
+        <div class="grid" id="statsGrid"></div>
+        <div class="card" style="margin-top:16px;">
+          <h3>🧪 تست زنده API</h3>
+          <div class="row">
+            <input id="testIp" placeholder="مثلاً 8.8.8.8 یا 2001:4860:4860::8888 یا google.com" />
+            <select id="testScope" style="max-width:170px;">
+              <option value="global">کل دنیا (Global)</option>
+              <option value="iran">فیلتر ایران (Iran)</option>
+            </select>
+            <input id="testToken" placeholder="توکن (در صورت فعال بودن احراز هویت)" />
+            <button style="max-width:120px;" onclick="runLiveTest()">استعلام</button>
+          </div>
+          <pre id="testResult" class="hidden"></pre>
+        </div>
+        <div class="card">
+          <h3>📦 دانلود دیتابیس‌های ورکر</h3>
+          <div class="row" style="margin-top:10px;">
+            <a href="/admin/api/download/db-v4-global.bin"><button class="sec">db-v4-global.bin</button></a>
+            <a href="/admin/api/download/db-v6-global.bin"><button class="sec">db-v6-global.bin</button></a>
+            <a href="/admin/api/download/countries.json"><button class="sec">countries.json</button></a>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-tokens" class="hidden">
+        <div class="card">
+          <h3>➕ ساخت توکن اختصاصی برای اپ جدید</h3>
+          <form id="createTokenForm" class="row">
+            <input id="tkName" placeholder="نام اپ (مثلاً ربات تلگرام)" required />
+            <select id="tkScope">
+              <option value="all">دسترسی کامل (جهان + فیلتر ایران)</option>
+              <option value="global">فقط خروجی جهانی (Global)</option>
+              <option value="iran">فقط تشخیص ایران (فیلتر IR)</option>
+            </select>
+            <input id="tkNote" placeholder="توضیح کوتاه (اختیاری)" />
+            <button type="submit" style="max-width:140px;">ساخت توکن</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3>📋 لیست اپلیکیشن‌ها و لینک آماده</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead><tr><th>نام اپ</th><th>محدوده</th><th>وضعیت</th><th>توکن و لینک API</th><th>عملیات</th></tr></thead>
+              <tbody id="tokensTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-settings" class="hidden">
+        <div class="card">
+          <h3>⚙️ تنظیمات و امنیت</h3>
+          <div class="sw-row"><div><strong>اجباری بودن توکن برای API</strong><div style="color:var(--mu);font-size:12px;">اگر خاموش باشد، درخواست‌ها بدون توکن هم پاسخ می‌گیرند.</div></div><input type="checkbox" id="setRequireAuth" /></div>
+          <div class="sw-row"><div><strong>پشتیبانی از IPv6</strong><div style="color:var(--mu);font-size:12px;">فعال‌سازی استعلام آدرس‌های IPv6.</div></div><input type="checkbox" id="setAllowIpv6" /></div>
+          <div class="sw-row"><div><strong>تبدیل دامنه به IP (DoH)</strong><div style="color:var(--mu);font-size:12px;">امکان استعلام دامنه با ?ip=example.com</div></div><input type="checkbox" id="setAllowDomain" /></div>
+          <div style="margin-top:16px;"><input type="password" id="setNewPassword" placeholder="رمز عبور جدید پنل (در صورت تغییر، حداقل ۶ کاراکتر)" /></div>
+          <button style="margin-top:14px;" onclick="saveSettings()">ذخیره تنظیمات</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script>
+    let stateData = null;
+    const $ = (id) => document.getElementById(id);
+    const notify = (m) => { $("toast").textContent = m; $("toast").classList.remove("hidden"); setTimeout(() => $("toast").classList.add("hidden"), 2400); };
+    function switchTab(n, btn) { ["overview","tokens","settings"].forEach(t => $("tab-"+t).classList.add("hidden")); $("tab-"+n).classList.remove("hidden"); document.querySelectorAll(".tab").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
+
+    async function loadState() {
+      const r = await fetch("/admin/api/state");
+      if (r.status === 401) { $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); return; }
+      stateData = await r.json(); $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden"); renderState();
+    }
+
+    function renderState() {
+      const { stats, tokens, settings } = stateData;
+      $("statsGrid").innerHTML = "";
+      [["رنج‌های IPv4 جهان", `${stats.v4GlobalCount.toLocaleString()} (${stats.sizesKB.v4Global} KB)`], ["رنج‌های IPv6 جهان", `${stats.v6GlobalCount.toLocaleString()} (${stats.sizesKB.v6Global} KB)`], ["کشورها و مناطق", stats.countriesCount.toLocaleString()], ["تعداد توکن‌های اپ", tokens.length]].forEach(([t, v]) => {
+        const d = document.createElement("div"); d.className = "stat";
+        const l = document.createElement("div"); l.style.cssText = "color:var(--mu);font-size:12px;"; l.textContent = t;
+        const n = document.createElement("div"); n.className = "num"; n.textContent = v; d.append(l, n); $("statsGrid").appendChild(d);
+      });
+      $("setRequireAuth").checked = settings.requireAuth; $("setAllowIpv6").checked = settings.allowIpv6; $("setAllowDomain").checked = settings.allowDomainLookup;
+
+      const tb = $("tokensTbody"); tb.innerHTML = "";
+      tokens.forEach(tk => {
+        const tr = document.createElement("tr");
+        const tdN = document.createElement("td"); const st = document.createElement("strong"); st.textContent = tk.name; tdN.appendChild(st);
+        if (tk.note) { const sm = document.createElement("div"); sm.style.cssText = "color:var(--mu);font-size:11px;"; sm.textContent = tk.note; tdN.appendChild(sm); }
+        const tdS = document.createElement("td"); const sp = document.createElement("span"); sp.className = "badge"; sp.textContent = tk.scope; tdS.appendChild(sp);
+        const tdA = document.createElement("td"); const bg = document.createElement("span"); bg.className = `badge ${tk.active ? "ok" : "off"}`; bg.textContent = tk.active ? "فعال" : "متوقف"; tdA.appendChild(bg);
+        const tdL = document.createElement("td"); const cd = document.createElement("code"); cd.textContent = tk.id.slice(0,12)+"...";
+        const apiUrl = `${location.origin}/?ip=8.8.8.8${tk.scope === "iran" ? "&scope=iran" : ""}&token=${tk.id}`;
+        const b1 = document.createElement("button"); b1.className = "sec"; b1.style.cssText = "padding:5px 8px;font-size:11px;margin:0 4px;"; b1.textContent = "کپی توکن"; b1.onclick = () => { navigator.clipboard.writeText(tk.id); notify("توکن کپی شد!"); };
+        const b2 = document.createElement("button"); b2.className = "sec"; b2.style.cssText = "padding:5px 8px;font-size:11px;"; b2.textContent = "کپی لینک"; b2.onclick = () => { navigator.clipboard.writeText(apiUrl); notify("لینک API کپی شد!"); };
+        tdL.append(cd, b1, b2);
+        const tdO = document.createElement("td");
+        const bt = document.createElement("button"); bt.className = "sec"; bt.style.cssText = "padding:5px 9px;font-size:12px;margin-left:5px;"; bt.textContent = tk.active ? "توقف" : "فعال"; bt.onclick = () => toggleTk(tk.id);
+        const bd = document.createElement("button"); bd.className = "danger"; bd.style.cssText = "padding:5px 9px;font-size:12px;"; bd.textContent = "حذف"; bd.onclick = () => delTk(tk.id);
+        tdO.append(bt, bd); tr.append(tdN, tdS, tdA, tdL, tdO); tb.appendChild(tr);
+      });
+    }
+
+    $("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const r = await fetch("/admin/api/login", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ password:$("loginPassword").value }) });
+      if (!r.ok) { $("loginErr").textContent = "رمز عبور نادرست است."; return; }
+      $("loginPassword").value = ""; loadState();
+    };
+    async function logout() { await fetch("/admin/api/logout", { method:"POST" }); loadState(); }
+    $("createTokenForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const r = await fetch("/admin/api/tokens", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ name:$("tkName").value, scope:$("tkScope").value, note:$("tkNote").value }) });
+      if (r.ok) { $("tkName").value = ""; $("tkNote").value = ""; notify("توکن ساخته شد!"); loadState(); }
+    };
+    async function toggleTk(id) { await fetch("/admin/api/tokens", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ action:"toggle", id }) }); loadState(); }
+    async function delTk(id) { if (!confirm("حذف شود؟")) return; await fetch(`/admin/api/tokens?id=${encodeURIComponent(id)}`, { method:"DELETE" }); notify("حذف شد"); loadState(); }
+    async function saveSettings() {
+      const r = await fetch("/admin/api/settings", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ requireAuth:$("setRequireAuth").checked, allowIpv6:$("setAllowIpv6").checked, allowDomainLookup:$("setAllowDomain").checked, newPassword:$("setNewPassword").value }) });
+      const res = await r.json(); if (!r.ok) return alert(res.error || "خطا");
+      $("setNewPassword").value = ""; notify("تنظیمات ذخیره شد!"); loadState();
+    }
+    async function runLiveTest() {
+      const qs = new URLSearchParams({ scope:$("testScope").value });
+      if ($("testIp").value.trim()) qs.set("ip", $("testIp").value.trim());
+      if ($("testToken").value.trim()) qs.set("token", $("testToken").value.trim());
+      const r = await fetch(`/?${qs}`); $("testResult").textContent = JSON.stringify(await r.json(), null, 2); $("testResult").classList.remove("hidden");

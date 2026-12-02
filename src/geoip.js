@@ -1,0 +1,162 @@
+import v4GlobalBuf from "./db-v4-global.bin";
+import v6GlobalBuf from "./db-v6-global.bin";
+import countries from "./countries.json";
+
+const v4Global = new Uint32Array(v4GlobalBuf);
+const v4GlobalCount = v4Global.length / 3;
+
+const v6Global = new BigUint64Array(v6GlobalBuf);
+const v6GlobalCount = v6Global.length / 5;
+
+const v4JumpStart = new Int32Array(256).fill(-1);
+const v4JumpEnd = new Int32Array(256).fill(-1);
+for (let i = 0; i < v4GlobalCount; i++) {
+  const sOct = v4Global[i * 3] >>> 24;
+  const eOct = v4Global[i * 3 + 1] >>> 24;
+  for (let o = sOct; o <= eOct; o++) {
+    if (v4JumpStart[o] === -1) v4JumpStart[o] = i;
+    v4JumpEnd[o] = i;
+  }
+}
+
+export function isoToFlag(iso) {
+  if (!iso || iso.length !== 2) return "🌐";
+  const c0 = iso.charCodeAt(0);
+  const c1 = iso.charCodeAt(1);
+  if (c0 < 65 || c0 > 90 || c1 < 65 || c1 > 90) return "🌐";
+  return String.fromCodePoint(127397 + c0, 127397 + c1);
+}
+
+export function ipv4ToUint32(ip) {
+  const parts = ip.split(".");
+  if (parts.length !== 4) return null;
+  let res = 0;
+  for (let i = 0; i < 4; i++) {
+    const p = parts[i];
+    if (!/^\d{1,3}$/.test(p) || (p.length > 1 && p[0] === "0")) return null;
+    const n = Number(p);
+    if (n > 255) return null;
+    res = (res << 8) | n;
+  }
+  return res >>> 0;
+}
+
+export function ipv6ToPair(ip) {
+  const clean = ip.split("%")[0].trim();
+  if (!clean.includes(":")) return null;
+
+  let work = clean;
+  if (work.includes(".")) {
+    const lastColon = work.lastIndexOf(":");
+    const v4Int = ipv4ToUint32(work.slice(lastColon + 1));
+    if (v4Int === null) return null;
+    const hi16 = ((v4Int >>> 16) & 0xffff).toString(16);
+    const lo16 = (v4Int & 0xffff).toString(16);
+    work = `${work.slice(0, lastColon)}:${hi16}:${lo16}`;
+  }
+
+  const dblParts = work.split("::");
+  if (dblParts.length > 2) return null;
+
+  let hextets = [];
+  if (dblParts.length === 2) {
+    const left = dblParts[0] ? dblParts[0].split(":") : [];
+    const right = dblParts[1] ? dblParts[1].split(":") : [];
+    const missing = 8 - (left.length + right.length);
+    if (missing < 1) return null;
+    hextets = [...left, ...Array(missing).fill("0"), ...right];
+  } else {
+    hextets = work.split(":");
+    if (hextets.length !== 8) return null;
+  }
+
+  const vals = [];
+  for (const h of hextets) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(h)) return null;
+    vals.push(BigInt(parseInt(h, 16)));
+  }
+
+  const hi = (vals[0] << 48n) | (vals[1] << 32n) | (vals[2] << 16n) | vals[3];
+  const lo = (vals[4] << 48n) | (vals[5] << 32n) | (vals[6] << 16n) | vals[7];
+  return [hi, lo];
+}
+
+function formatCountry(cid) {
+  const [country_code, country_name, continent_code, continent_name] = countries[cid] || ["", "Unknown", "", ""];
+  return {
+    country_code: country_code || null,
+    country_name: country_name || null,
+    continent_code: continent_code || null,
+    continent_name: continent_name || null,
+    flag: isoToFlag(country_code),
+  };
+}
+
+export function lookupV4(ipInt) {
+  const oct = ipInt >>> 24;
+  let low = v4JumpStart[oct];
+  let high = v4JumpEnd[oct];
+  if (low === -1) return null;
+
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const base = mid * 3;
+    const s = v4Global[base];
+    const e = v4Global[base + 1];
+    if (ipInt >= s && ipInt <= e) return formatCountry(v4Global[base + 2]);
+    if (ipInt < s) high = mid - 1;
+    else low = mid + 1;
+  }
+  return null;
+}
+
+export function lookupV6(hi, lo) {
+  let low = 0;
+  let high = v6GlobalCount - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const base = mid * 5;
+    const sHi = v6Global[base];
+    const sLo = v6Global[base + 1];
+    const eHi = v6Global[base + 2];
+    const eLo = v6Global[base + 3];
+
+    if (hi < sHi || (hi === sHi && lo < sLo)) high = mid - 1;
+    else if (hi > eHi || (hi === eHi && lo > eLo)) low = mid + 1;
+    else return formatCountry(Number(v6Global[base + 4]));
+  }
+  return null;
+}
+
+export async function resolveDomain(hostname, allowV6) {
+  const query = async (type) => {
+    const url = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`;
+    const r = await fetch(url, { headers: { Accept: "application/dns-json" } });
+    if (!r.ok) return null;
+    const data = await r.json();
+    const rec = (data.Answer || []).find((a) => a.type === (type === "A" ? 1 : 28));
+    return rec ? rec.data : null;
+  };
+  return (await query("A")) || (allowV6 ? await query("AAAA") : null);
+}
+
+export function getDbStats() {
+  return {
+    v4GlobalCount,
+    v6GlobalCount,
+    countriesCount: countries.length - 1,
+    sizesKB: {
+      v4Global: Math.round(v4GlobalBuf.byteLength / 1024),
+      v6Global: Math.round(v6GlobalBuf.byteLength / 1024),
+    },
+  };
+}
+
+export function getDownloadableFile(fileName) {
+  const files = {
+    "db-v4-global.bin": { content: v4GlobalBuf, type: "application/octet-stream" },
+    "db-v6-global.bin": { content: v6GlobalBuf, type: "application/octet-stream" },
+    "countries.json": { content: JSON.stringify(countries), type: "application/json" },
+  };
+  return files[fileName] || null;
+}

@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+src/*.bin
+src/countries.json
+dist/
+wrangler.jsonc
