@@ -3,51 +3,65 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GeoForge | Admin Panel</title>
+  <title>GeoForge — Edge GeoIP Control Plane</title>
   <style>
-    :root { --bg:#0b1120; --card:rgba(17,24,39,.9); --bd:#1f2937; --tx:#f3f4f6; --mu:#9ca3af; --pr:#3b82f6; --prh:#2563eb; }
-    * { box-sizing:border-box; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-    body { margin:0; background:radial-gradient(circle at top,#172554 0%,var(--bg) 55%); color:var(--tx); min-height:100vh; }
-    .wrap { max-width:1040px; margin:0 auto; padding:24px 16px; }
-    .card { background:var(--card); backdrop-filter:blur(12px); border:1px solid var(--bd); border-radius:16px; padding:20px; margin-bottom:16px; }
+    :root { --bg:#070b14; --panel:rgba(15,23,42,.86); --panel2:#0b1220; --bd:#1e293b; --tx:#f8fafc; --mu:#94a3b8; --pr:#3b82f6; --prh:#2563eb; --ok:#10b981; --warn:#f59e0b; --err:#ef4444; }
+    * { box-sizing:border-box; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    body { margin:0; background:radial-gradient(ellipse at top,#172554 0%,var(--bg) 55%); color:var(--tx); min-height:100vh; }
+    .wrap { max-width:1140px; margin:0 auto; padding:24px 16px 48px; }
+    .card { background:var(--panel); backdrop-filter:blur(14px); border:1px solid var(--bd); border-radius:16px; padding:20px; margin-bottom:16px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
     .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
-    .badge { display:inline-flex; align-items:center; padding:4px 10px; border-radius:99px; font-size:12px; background:#1e293b; border:1px solid #334155; margin-right:6px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .logo { width:40px; height:40px; border-radius:12px; background:linear-gradient(135deg,#2563eb,#06b6d4); display:grid; place-items:center; box-shadow:0 0 24px rgba(59,130,246,.4); }
+    .badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:99px; font-size:12px; font-weight:500; background:#1e293b; border:1px solid #334155; color:#cbd5e1; }
     .badge.ok { color:#34d399; border-color:#065f46; background:#064e3b44; }
     .badge.off { color:#f87171; border-color:#7f1d1d; background:#7f1d1d44; }
+    .badge.warn { color:#fbbf24; border-color:#92400e; background:#78350f44; }
+    .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
     .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
-    .stat { background:#0f172a; border:1px solid var(--bd); border-radius:12px; padding:14px; }
-    .stat .num { font-size:21px; font-weight:700; color:#60a5fa; margin-top:4px; }
-    .tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
-    .tab { padding:10px 16px; border-radius:10px; border:1px solid var(--bd); background:#0f172a; color:var(--mu); cursor:pointer; font-size:14px; }
+    .stat { background:var(--panel2); border:1px solid var(--bd); border-radius:12px; padding:15px; }
+    .stat .lbl { color:var(--mu); font-size:12px; font-weight:500; }
+    .stat .num { font-size:22px; font-weight:700; color:#60a5fa; margin-top:6px; letter-spacing:-.02em; }
+    .stat .sub { font-size:11px; color:var(--mu); margin-top:4px; }
+    .tabs { display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; border-bottom:1px solid var(--bd); padding-bottom:12px; }
+    .tab { padding:9px 16px; border-radius:10px; border:1px solid var(--bd); background:var(--panel2); color:var(--mu); cursor:pointer; font-size:13px; font-weight:600; transition:.15s; }
+    .tab:hover { color:var(--tx); border-color:#334155; }
     .tab.active { background:var(--pr); color:#fff; border-color:var(--pr); }
-    input,select { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #374151; background:#0f172a; color:var(--tx); font-size:14px; outline:none; }
-    input:focus,select:focus { border-color:var(--pr); }
-    button { padding:10px 14px; border-radius:10px; border:none; background:var(--pr); color:#fff; cursor:pointer; font-size:13px; font-weight:600; }
+    input,select,textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #334155; background:var(--panel2); color:var(--tx); font-size:13px; outline:none; }
+    input:focus,select:focus,textarea:focus { border-color:var(--pr); box-shadow:0 0 0 3px rgba(59,130,246,.15); }
+    button { padding:9px 14px; border-radius:10px; border:none; background:var(--pr); color:#fff; cursor:pointer; font-size:13px; font-weight:600; transition:.15s; }
     button:hover { background:var(--prh); }
-    button.sec { background:#1f2937; border:1px solid #374151; }
-    button.sec:hover { background:#374151; }
-    button.danger { background:#991b1b; }
-    button.danger:hover { background:#dc2626; }
+    button.sec { background:#1e293b; border:1px solid #334155; color:#e2e8f0; }
+    button.sec:hover { background:#334155; }
+    button.danger { background:#7f1d1d; color:#fecaca; }
+    button.danger:hover { background:#dc2626; color:#fff; }
+    button.sm { padding:5px 9px; font-size:11px; border-radius:8px; }
     .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .row > * { flex:1; min-width:150px; }
-    .sw-row { display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid var(--bd); }
+    .sw-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid var(--bd); }
     .sw-row:last-child { border-bottom:none; }
     input[type="checkbox"] { width:20px; height:20px; accent-color:var(--pr); cursor:pointer; }
     table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13px; }
     th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--bd); vertical-align:middle; }
-    th { color:var(--mu); }
-    code { background:#0f172a; padding:3px 6px; border-radius:6px; border:1px solid #1e293b; font-family:ui-monospace,monospace; }
-    pre { background:#020617; border:1px solid var(--bd); border-radius:12px; padding:14px; overflow:auto; font-size:13px; }
+    th { color:var(--mu); font-weight:600; font-size:12px; text-transform:uppercase; }
+    code { background:#020617; padding:3px 7px; border-radius:6px; border:1px solid #1e293b; font-family:ui-monospace,monospace; font-size:12px; color:#93c5fd; }
+    pre { background:#020617; border:1px solid var(--bd); border-radius:12px; padding:14px; overflow:auto; font-size:12px; font-family:ui-monospace,monospace; line-height:1.5; margin:10px 0 0; }
+    .res-hero { display:flex; align-items:center; gap:16px; background:var(--panel2); border:1px solid #1e3a8a; border-radius:12px; padding:14px 18px; margin-top:12px; }
+    .res-flag { font-size:42px; line-height:1; }
     .hidden { display:none !important; }
-    .toast { position:fixed; bottom:20px; right:20px; background:#10b981; color:#022c22; padding:10px 16px; border-radius:10px; font-weight:700; z-index:99; }
+    .toast { position:fixed; bottom:20px; right:20px; background:var(--ok); color:#022c22; padding:10px 18px; border-radius:10px; font-weight:700; font-size:13px; z-index:99; box-shadow:0 10px 25px rgba(0,0,0,.4); }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div id="loginView" class="card hidden" style="max-width:400px;margin:80px auto;">
-      <h2 style="margin-top:0;">🔐 GeoForge Admin Login</h2>
-      <form id="loginForm" style="display:grid;gap:12px;margin-top:14px;">
-        <input type="password" id="loginPassword" placeholder="Admin password" required />
+    <div id="loginView" class="card hidden" style="max-width:410px;margin:80px auto;text-align:center;">
+      <div class="logo" style="margin:0 auto 14px;width:52px;height:52px;">
+        <svg width="26" height="26" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      </div>
+      <h2 style="margin:0 0 6px;">GeoForge Control Plane</h2>
+      <p style="margin:0 0 18px;color:var(--mu);font-size:13px;">Sign in to manage tokens, filters, and edge settings</p>
+      <form id="loginForm" style="display:grid;gap:12px;text-align:left;">
+        <input type="password" id="loginPassword" placeholder="Admin password (default: 0000)" required />
         <button type="submit">Sign In</button>
         <div id="loginErr" style="color:#f87171;font-size:13px;word-break:break-word;"></div>
       </form>
@@ -55,46 +69,86 @@
 
     <div id="appView" class="hidden">
       <div class="topbar">
-        <div>
-          <h1 style="margin:0 0 8px;">⚡ GeoForge Admin</h1>
-          <span class="badge ok">IPv4 + IPv6 Active</span>
-          <span class="badge">Single Global DB Filter</span>
+        <div class="brand">
+          <div class="logo"><svg width="22" height="22" fill="none" stroke="#fff" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+          <div>
+            <h1 style="margin:0;font-size:20px;">GeoForge Admin</h1>
+            <div style="margin-top:4px;">
+              <span class="badge ok"><span class="dot"></span>Edge Online</span>
+              <span class="badge">IPv4 + IPv6</span>
+              <span class="badge">Unified Global DB</span>
+            </div>
+          </div>
         </div>
         <button class="sec" onclick="logout()">Sign Out</button>
       </div>
 
-      <div id="defaultPwWarn" class="card hidden" style="border-color:#92400e;background:#78350f44;padding:12px 16px;font-size:13px;">
-        ⚠️ You are still using the default password <code>0000</code>. Please change it under <strong>Settings &amp; Security</strong>.
+      <div id="defaultPwWarn" class="card hidden" style="border-color:#92400e;background:#78350f33;padding:12px 16px;font-size:13px;">
+        ⚠️ You are still using the default password <code>0000</code>. Set a strong password in <strong>Settings &amp; Security</strong>.
       </div>
 
       <div class="tabs">
-        <button class="tab active" onclick="switchTab('overview',this)">📊 Overview &amp; Live Test</button>
-        <button class="tab" onclick="switchTab('tokens',this)">🔑 Apps &amp; API Tokens</button>
+        <button class="tab active" onclick="switchTab('overview',this)">📊 Overview &amp; Downloads</button>
+        <button class="tab" onclick="switchTab('playground',this)">🧪 API Playground &amp; Code</button>
+        <button class="tab" onclick="switchTab('tokens',this)">🔑 Apps &amp; Tokens</button>
         <button class="tab" onclick="switchTab('settings',this)">⚙️ Settings &amp; Security</button>
       </div>
 
       <div id="tab-overview">
         <div class="grid" id="statsGrid"></div>
         <div class="card" style="margin-top:16px;">
-          <h3 style="margin-top:0;">🧪 Live API Tester</h3>
-          <div class="row">
-            <input id="testIp" placeholder="e.g. 8.8.8.8, 2001:4860:4860::8888, or google.com" />
-            <select id="testScope" style="max-width:180px;">
-              <option value="global">Global (All Countries)</option>
-              <option value="iran">Iran Filter (IR Only)</option>
-            </select>
-            <input id="testToken" placeholder="API token (if auth enabled)" />
-            <button style="max-width:120px;" onclick="runLiveTest()">Lookup</button>
-          </div>
-          <pre id="testResult" class="hidden"></pre>
+          <h3 style="margin-top:0;">📡 Live Isolate Telemetry</h3>
+          <div class="grid" id="metricsGrid"></div>
         </div>
         <div class="card">
-          <h3 style="margin-top:0;">📦 Download Worker Databases</h3>
+          <h3 style="margin-top:0;">📦 Binary Databases &amp; PHP Release</h3>
           <div class="row" style="margin-top:10px;">
-            <button class="sec" onclick="downloadDb('db-v4-global.bin')">db-v4-global.bin</button>
-            <button class="sec" onclick="downloadDb('db-v6-global.bin')">db-v6-global.bin</button>
-            <button class="sec" onclick="downloadDb('countries.json')">countries.json</button>
+            <button class="sec" onclick="downloadDb('db-v4-global.bin')">Download db-v4-global.bin</button>
+            <button class="sec" onclick="downloadDb('db-v6-global.bin')">Download db-v6-global.bin</button>
+            <button class="sec" onclick="downloadDb('countries.json')">Download countries.json</button>
           </div>
+          <div style="margin-top:14px;padding:12px;background:var(--panel2);border:1px solid var(--bd);border-radius:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div style="font-size:12px;color:var(--mu);">PHP Iran-Only Binary (GitHub Releases Latest):<br><code id="phpUrl" style="margin-top:4px;display:inline-block;">https://github.com/NetForgeDev/GeoForge/releases/latest/download/db-v4-iran.bin</code></div>
+            <button class="sec sm" onclick="copyText($('phpUrl').textContent,'PHP download URL copied!')">Copy PHP URL</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-playground" class="hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">🔍 Single IP / Domain Lookup</h3>
+          <div class="row">
+            <input id="testIp" placeholder="8.8.8.8, 2001:4860:4860::8888, or cloudflare.com" value="8.8.8.8" />
+            <select id="testScope" style="max-width:170px;" onchange="updateSnippets()">
+              <option value="global">Global Lookup</option>
+              <option value="iran">Iran Filter (IR)</option>
+            </select>
+            <select id="pgTokenSelect" style="max-width:220px;" onchange="onTokenPick()"></select>
+            <button style="max-width:120px;" onclick="runLiveTest()">Lookup</button>
+          </div>
+          <div id="heroResult" class="res-hero hidden"></div>
+          <pre id="testResult" class="hidden"></pre>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">⚡ Bulk IP Lookup (<code>POST /batch</code>, up to 50)</h3>
+          <textarea id="batchIps" rows="3" placeholder="8.8.8.8&#10;1.1.1.1&#10;2001:4860:4860::8888"></textarea>
+          <button style="margin-top:10px;" onclick="runBatchTest()">Run Batch Lookup</button>
+          <div style="overflow-x:auto;"><table id="batchTable" class="hidden"><thead><tr><th>Flag</th><th>IP</th><th>Ver</th><th>Country</th><th>Continent</th></tr></thead><tbody id="batchBody"></tbody></table></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h3 style="margin:0;">💻 Ready-to-Use Code Snippets</h3>
+            <div style="display:flex;gap:6px;">
+              <button class="sec sm" onclick="setSnippet('curl')">cURL</button>
+              <button class="sec sm" onclick="setSnippet('js')">JavaScript</button>
+              <button class="sec sm" onclick="setSnippet('php')">PHP</button>
+              <button class="sec sm" onclick="setSnippet('py')">Python</button>
+              <button class="sm" onclick="copyText($('snippetCode').textContent,'Snippet copied!')">Copy Code</button>
+            </div>
+          </div>
+          <pre id="snippetCode"></pre>
         </div>
       </div>
 
@@ -102,21 +156,31 @@
         <div class="card">
           <h3 style="margin-top:0;">➕ Create App API Token</h3>
           <form id="createTokenForm" class="row">
-            <input id="tkName" placeholder="App name (e.g. Telegram Bot)" required />
+            <input id="tkName" placeholder="App name (e.g. Mobile App)" required />
             <select id="tkScope">
               <option value="all">Full Access (Global + Iran Filter)</option>
               <option value="global">Global Output Only</option>
               <option value="iran">Iran Filter Only (IR Check)</option>
             </select>
-            <input id="tkNote" placeholder="Short note (optional)" />
-            <button type="submit" style="max-width:140px;">Create Token</button>
+            <input id="tkCountries" placeholder="Allowed ISO (optional: IR,DE)" />
+            <select id="tkExpires" style="max-width:150px;">
+              <option value="0">Never Expires</option>
+              <option value="7">7 Days</option>
+              <option value="30">30 Days</option>
+              <option value="90">90 Days</option>
+            </select>
+            <input id="tkNote" placeholder="Note (optional)" />
+            <button type="submit" style="max-width:130px;">Create Token</button>
           </form>
         </div>
         <div class="card">
-          <h3 style="margin-top:0;">📋 Registered Apps &amp; Endpoints</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <h3 style="margin:0;">📋 Registered Apps</h3>
+            <input id="tkSearch" placeholder="Search apps or notes..." style="max-width:260px;" oninput="renderTokens()" />
+          </div>
           <div style="overflow-x:auto;">
             <table>
-              <thead><tr><th>App</th><th>Scope</th><th>Status</th><th>Token &amp; Endpoint</th><th>Actions</th></tr></thead>
+              <thead><tr><th>App</th><th>Filter / Scope</th><th>Status / Expiry</th><th>Token &amp; Endpoint</th><th>Actions</th></tr></thead>
               <tbody id="tokensTbody"></tbody>
             </table>
           </div>
@@ -125,66 +189,171 @@
 
       <div id="tab-settings" class="hidden">
         <div class="card">
-          <h3 style="margin-top:0;">⚙️ Settings &amp; Security</h3>
-          <div class="sw-row"><div><strong>Require API Token</strong><div style="color:var(--mu);font-size:12px;">When disabled, public requests work without a token.</div></div><input type="checkbox" id="setRequireAuth" /></div>
-          <div class="sw-row"><div><strong>Enable IPv6 Lookup</strong><div style="color:var(--mu);font-size:12px;">Allow geolocation queries for IPv6 addresses.</div></div><input type="checkbox" id="setAllowIpv6" /></div>
-          <div class="sw-row"><div><strong>Domain-to-IP Lookup (DoH)</strong><div style="color:var(--mu);font-size:12px;">Resolve hostnames via ?ip=example.com.</div></div><input type="checkbox" id="setAllowDomain" /></div>
-          <div style="margin-top:14px;"><label style="display:block;margin-bottom:6px;font-size:13px;">Admin Panel Path (e.g. /my-secret-panel):</label><input id="setAdminPath" placeholder="/admin" /></div>
-          <div style="margin-top:14px;"><input type="password" id="setNewPassword" placeholder="New admin password (min 6 chars, leave blank to keep)" /></div>
-          <button style="margin-top:14px;" onclick="saveSettings()">Save Settings</button>
+          <h3 style="margin-top:0;">⚙️ Security &amp; Edge Configuration</h3>
+          <div class="sw-row"><div><strong>Require API Token</strong><div style="color:var(--mu);font-size:12px;">Reject unauthenticated API requests with 401.</div></div><input type="checkbox" id="setRequireAuth" /></div>
+          <div class="sw-row"><div><strong>Enable IPv6 Lookup</strong><div style="color:var(--mu);font-size:12px;">Allow queries for IPv6 addresses.</div></div><input type="checkbox" id="setAllowIpv6" /></div>
+          <div class="sw-row"><div><strong>Domain-to-IP Lookup (DoH)</strong><div style="color:var(--mu);font-size:12px;">Resolve hostnames passed via ?ip=example.com.</div></div><input type="checkbox" id="setAllowDomain" /></div>
+          <div class="row" style="margin-top:14px;">
+            <div><label style="display:block;margin-bottom:6px;font-size:12px;color:var(--mu);">Admin Panel Path (e.g. /secret-cp)</label><input id="setAdminPath" placeholder="/admin" /></div>
+            <div><label style="display:block;margin-bottom:6px;font-size:12px;color:var(--mu);">Edge Cache TTL (seconds, 0-86400)</label><input type="number" id="setCacheTtl" min="0" max="86400" /></div>
+          </div>
+          <div style="margin-top:14px;"><label style="display:block;margin-bottom:6px;font-size:12px;color:var(--mu);">New Admin Password (min 6 chars, leave blank to keep current)</label><input type="password" id="setNewPassword" placeholder="Enter new password..." /></div>
+          <button style="margin-top:16px;" onclick="saveSettings()">Save Settings</button>
         </div>
       </div>
     </div>
   </div>
   <div id="toast" class="toast hidden"></div>
   <script>
-    let stateData = null;
+    let stateData = null, activeSnippet = "curl", activeToken = "";
     const $ = (id) => document.getElementById(id);
     const ADMIN_BASE = location.pathname.replace(/\/+$/, "") || "/admin";
     const downloadDb = (f) => { location.href = `${ADMIN_BASE}/api/download/${f}`; };
+    const copyText = (txt, msg) => { navigator.clipboard.writeText(txt); notify(msg || "Copied!"); };
     const notify = (m) => { $("toast").textContent = m; $("toast").classList.remove("hidden"); setTimeout(() => $("toast").classList.add("hidden"), 2400); };
-    function switchTab(n, btn) { ["overview","tokens","settings"].forEach(t => $("tab-"+t).classList.add("hidden")); $("tab-"+n).classList.remove("hidden"); document.querySelectorAll(".tab").forEach(b => b.classList.remove("active")); btn.classList.add("active"); }
+
+    function switchTab(n, btn) {
+      ["overview","playground","tokens","settings"].forEach((t) => $("tab-"+t).classList.add("hidden"));
+      $("tab-"+n).classList.remove("hidden");
+      document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+    }
 
     async function loadState() {
       try {
         const r = await fetch(`${ADMIN_BASE}/api/state`);
         if (r.status === 401) { $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); return; }
-        if (!r.ok) { const txt = await r.text(); $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("loginErr").textContent = `HTTP ${r.status}: ${txt.slice(0,160)}`; return; }
+        if (!r.ok) { const t = await r.text(); $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("loginErr").textContent = `HTTP ${r.status}: ${t.slice(0,160)}`; return; }
         stateData = await r.json(); $("loginErr").textContent = ""; $("loginView").classList.add("hidden"); $("appView").classList.remove("hidden"); renderState();
       } catch (err) {
         $("loginView").classList.remove("hidden"); $("appView").classList.add("hidden"); $("loginErr").textContent = `Connection error: ${err.message}`;
       }
     }
 
-    function renderState() {
-      const { stats, tokens, settings } = stateData;
-      $("statsGrid").innerHTML = "";
-      [["IPv4 Ranges (Global)", `${stats.v4GlobalCount.toLocaleString()} (${stats.sizesKB.v4Global} KB)`], ["IPv6 Ranges (Global)", `${stats.v6GlobalCount.toLocaleString()} (${stats.sizesKB.v6Global} KB)`], ["Countries & Regions", stats.countriesCount.toLocaleString()], ["App Tokens", tokens.length]].forEach(([t, v]) => {
-        const d = document.createElement("div"); d.className = "stat";
-        const l = document.createElement("div"); l.style.cssText = "color:var(--mu);font-size:12px;"; l.textContent = t;
-        const n = document.createElement("div"); n.className = "num"; n.textContent = v; d.append(l, n); $("statsGrid").appendChild(d);
-      });
-      $("setRequireAuth").checked = settings.requireAuth; $("setAllowIpv6").checked = settings.allowIpv6; $("setAllowDomain").checked = settings.allowDomainLookup;
-      $("defaultPwWarn").classList.toggle("hidden", settings.hasCustomPassword);
-      $("setAdminPath").value = settings.adminPath || "/admin";
+    function addStat(grid, title, val, sub) {
+      const d = document.createElement("div"); d.className = "stat";
+      const l = document.createElement("div"); l.className = "lbl"; l.textContent = title;
+      const n = document.createElement("div"); n.className = "num"; n.textContent = val;
+      d.append(l, n);
+      if (sub) { const s = document.createElement("div"); s.className = "sub"; s.textContent = sub; d.appendChild(s); }
+      grid.appendChild(d);
+    }
 
+    function renderState() {
+      const { stats, tokens, settings, metrics } = stateData;
+      $("statsGrid").innerHTML = "";
+      addStat($("statsGrid"), "IPv4 Global Ranges", stats.v4GlobalCount.toLocaleString(), `${stats.sizesKB.v4Global.toLocaleString()} KB in Edge RAM`);
+      addStat($("statsGrid"), "IPv6 Global Ranges", stats.v6GlobalCount.toLocaleString(), `${stats.sizesKB.v6Global.toLocaleString()} KB in Edge RAM`);
+      addStat($("statsGrid"), "Countries & Regions", stats.countriesCount.toLocaleString(), "Zero-byte emoji flags");
+      addStat($("statsGrid"), "Registered Tokens", `${tokens.filter((t) => t.active).length} / ${tokens.length}`, settings.requireAuth ? "Auth Required" : "Public Mode");
+
+      $("metricsGrid").innerHTML = "";
+      addStat($("metricsGrid"), "Total Lookups", metrics.total.toLocaleString(), `Since ${metrics.startedAt.slice(0,16).replace("T"," ")} UTC`);
+      addStat($("metricsGrid"), "IPv4 / IPv6 Split", `${metrics.v4} / ${metrics.v6}`, "Current edge isolate");
+      addStat($("metricsGrid"), "Iran Filter Hits", metrics.iranFiltered.toLocaleString(), "Filtered on Global DB");
+      addStat($("metricsGrid"), "Blocked Requests", metrics.blocked.toLocaleString(), "Invalid/expired tokens");
+
+      $("setRequireAuth").checked = settings.requireAuth; $("setAllowIpv6").checked = settings.allowIpv6; $("setAllowDomain").checked = settings.allowDomainLookup;
+      $("setAdminPath").value = settings.adminPath || "/admin"; $("setCacheTtl").value = settings.cacheTtl ?? 3600;
+      $("defaultPwWarn").classList.toggle("hidden", settings.hasCustomPassword);
+
+      const sel = $("pgTokenSelect"); sel.innerHTML = "";
+      const opt0 = document.createElement("option"); opt0.value = ""; opt0.textContent = "No Token (Public / Default)"; sel.appendChild(opt0);
+      tokens.filter((t) => t.active).forEach((t) => {
+        const o = document.createElement("option"); o.value = t.id; o.textContent = `${t.name} (${t.scope})`; sel.appendChild(o);
+      });
+      if (activeToken) sel.value = activeToken;
+      renderTokens(); updateSnippets();
+    }
+
+    function renderTokens() {
+      const q = ($("tkSearch").value || "").trim().toLowerCase();
       const tb = $("tokensTbody"); tb.innerHTML = "";
-      tokens.forEach(tk => {
+      stateData.tokens.filter((t) => !q || t.name.toLowerCase().includes(q) || (t.note || "").toLowerCase().includes(q)).forEach((tk) => {
         const tr = document.createElement("tr");
         const tdN = document.createElement("td"); const st = document.createElement("strong"); st.textContent = tk.name; tdN.appendChild(st);
         if (tk.note) { const sm = document.createElement("div"); sm.style.cssText = "color:var(--mu);font-size:11px;"; sm.textContent = tk.note; tdN.appendChild(sm); }
+
         const tdS = document.createElement("td"); const sp = document.createElement("span"); sp.className = "badge"; sp.textContent = tk.scope; tdS.appendChild(sp);
-        const tdA = document.createElement("td"); const bg = document.createElement("span"); bg.className = `badge ${tk.active ? "ok" : "off"}`; bg.textContent = tk.active ? "Active" : "Paused"; tdA.appendChild(bg);
+        if (tk.allowedCountries && tk.allowedCountries.length) {
+          const cf = document.createElement("span"); cf.className = "badge warn"; cf.style.marginLeft = "4px"; cf.textContent = tk.allowedCountries.join(","); tdS.appendChild(cf);
+        }
+
+        const tdA = document.createElement("td"); const bg = document.createElement("span");
+        const expired = tk.expiresAt && Date.parse(tk.expiresAt) < Date.now();
+        bg.className = `badge ${!tk.active || expired ? "off" : "ok"}`;
+        bg.textContent = expired ? "Expired" : (tk.active ? "Active" : "Paused"); tdA.appendChild(bg);
+        if (tk.expiresAt) { const ex = document.createElement("div"); ex.style.cssText = "color:var(--mu);font-size:11px;margin-top:3px;"; ex.textContent = `Exp: ${tk.expiresAt.slice(0,10)}`; tdA.appendChild(ex); }
+
         const tdL = document.createElement("td"); const cd = document.createElement("code"); cd.textContent = tk.id.slice(0,12)+"...";
         const apiUrl = `${location.origin}/?ip=8.8.8.8${tk.scope === "iran" ? "&scope=iran" : ""}&token=${tk.id}`;
-        const b1 = document.createElement("button"); b1.className = "sec"; b1.style.cssText = "padding:5px 8px;font-size:11px;margin:0 4px;"; b1.textContent = "Copy Token"; b1.onclick = () => { navigator.clipboard.writeText(tk.id); notify("Token copied!"); };
-        const b2 = document.createElement("button"); b2.className = "sec"; b2.style.cssText = "padding:5px 8px;font-size:11px;"; b2.textContent = "Copy URL"; b2.onclick = () => { navigator.clipboard.writeText(apiUrl); notify("API URL copied!"); };
-        tdL.append(cd, b1, b2);
+        const b1 = document.createElement("button"); b1.className = "sec sm"; b1.style.margin = "0 4px"; b1.textContent = "Token"; b1.onclick = () => copyText(tk.id,"Token copied!");
+        const b2 = document.createElement("button"); b2.className = "sec sm"; b2.style.marginRight = "4px"; b2.textContent = "URL"; b2.onclick = () => copyText(apiUrl,"API URL copied!");
+        const b3 = document.createElement("button"); b3.className = "sm"; b3.textContent = "Test"; b3.onclick = () => { activeToken = tk.id; $("pgTokenSelect").value = tk.id; updateSnippets(); switchTab("playground", document.querySelectorAll(".tab")[1]); runLiveTest(); };
+        tdL.append(cd, b1, b2, b3);
+
         const tdO = document.createElement("td");
-        const bt = document.createElement("button"); bt.className = "sec"; bt.style.cssText = "padding:5px 9px;font-size:12px;margin-right:5px;"; bt.textContent = tk.active ? "Pause" : "Enable"; bt.onclick = () => toggleTk(tk.id);
-        const bd = document.createElement("button"); bd.className = "danger"; bd.style.cssText = "padding:5px 9px;font-size:12px;"; bd.textContent = "Delete"; bd.onclick = () => delTk(tk.id);
+        const bt = document.createElement("button"); bt.className = "sec sm"; bt.style.marginRight = "5px"; bt.textContent = tk.active ? "Pause" : "Enable"; bt.onclick = () => toggleTk(tk.id);
+        const bd = document.createElement("button"); bd.className = "danger sm"; bd.textContent = "Delete"; bd.onclick = () => delTk(tk.id);
         tdO.append(bt, bd); tr.append(tdN, tdS, tdA, tdL, tdO); tb.appendChild(tr);
       });
+    }
+
+    function onTokenPick() { activeToken = $("pgTokenSelect").value; updateSnippets(); }
+    function setSnippet(type) { activeSnippet = type; updateSnippets(); }
+    function updateSnippets() {
+      const ip = ($("testIp").value || "8.8.8.8").trim();
+      const sc = $("testScope").value;
+      const tk = $("pgTokenSelect").value || "YOUR_TOKEN";
+      const qs = `?ip=${encodeURIComponent(ip)}${sc === "iran" ? "&scope=iran" : ""}`;
+      const full = `${location.origin}/${qs}&token=${tk}`;
+      const map = {
+        curl: `curl -H "X-API-Key: ${tk}" "${location.origin}/${qs}"`,
+        js: `const res = await fetch("${location.origin}/${qs}", {\n  headers: { "X-API-Key": "${tk}" }\n});\nconst data = await res.json();`,
+        php: `$ch = curl_init("${full}");\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$data = json_decode(curl_exec($ch), true);`,
+        py: `import requests\nr = requests.get("${location.origin}/${qs}", headers={"X-API-Key": "${tk}"})\nprint(r.json())`,
+      };
+      $("snippetCode").textContent = map[activeSnippet];
+    }
+
+    async function runLiveTest() {
+      const qs = new URLSearchParams({ scope: $("testScope").value });
+      if ($("testIp").value.trim()) qs.set("ip", $("testIp").value.trim());
+      const tk = $("pgTokenSelect").value;
+      if (tk) qs.set("token", tk);
+      const r = await fetch(`/?${qs}`);
+      const d = await r.json();
+      $("testResult").textContent = JSON.stringify(d, null, 2); $("testResult").classList.remove("hidden");
+      const hero = $("heroResult"); hero.innerHTML = "";
+      if (d.country_name || d.is_iran !== undefined) {
+        const fl = document.createElement("div"); fl.className = "res-flag"; fl.textContent = d.flag || "🌐";
+        const info = document.createElement("div");
+        const h = document.createElement("div"); h.style.cssText = "font-size:17px;font-weight:700;";
+        h.textContent = d.scope === "iran" ? (d.is_iran ? "Iran IP Match (IR)" : "Non-Iran IP") : `${d.country_name || "Unknown"} (${d.country_code || "--"})`;
+        const sub = document.createElement("div"); sub.style.cssText = "color:var(--mu);font-size:12px;margin-top:3px;";
+        sub.textContent = `IP: ${d.ip} · IPv${d.version} · Continent: ${d.continent_name || "N/A"}`;
+        info.append(h, sub); hero.append(fl, info); hero.classList.remove("hidden");
+      } else { hero.classList.add("hidden"); }
+      updateSnippets();
+    }
+
+    async function runBatchTest() {
+      const ips = $("batchIps").value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
+      if (!ips.length) return notify("Enter at least one IP");
+      const headers = { "Content-Type": "application/json" };
+      if ($("pgTokenSelect").value) headers["X-API-Key"] = $("pgTokenSelect").value;
+      const r = await fetch(`/batch?scope=${$("testScope").value}`, { method: "POST", headers, body: JSON.stringify({ ips }) });
+      const data = await r.json();
+      if (!r.ok) return alert(data.error || "Batch failed");
+      const tb = $("batchBody"); tb.innerHTML = "";
+      (data.results || []).forEach((row) => {
+        const tr = document.createElement("tr");
+        [row.flag || "🌐", row.ip || "-", row.version ? `v${row.version}` : "-", row.country_name || (row.is_iran ? "Iran" : row.error || "-"), row.continent_name || "-"].forEach((val) => {
+          const td = document.createElement("td"); td.textContent = val; tr.appendChild(td);
+        });
+        tb.appendChild(tr);
+      });
+      $("batchTable").classList.remove("hidden");
     }
 
     $("loginForm").onsubmit = async (e) => {
@@ -196,23 +365,17 @@
     async function logout() { await fetch(`${ADMIN_BASE}/api/logout`, { method:"POST" }); loadState(); }
     $("createTokenForm").onsubmit = async (e) => {
       e.preventDefault();
-      const r = await fetch(`${ADMIN_BASE}/api/tokens`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ name:$("tkName").value, scope:$("tkScope").value, note:$("tkNote").value }) });
-      if (r.ok) { $("tkName").value = ""; $("tkNote").value = ""; notify("Token created!"); loadState(); }
+      const r = await fetch(`${ADMIN_BASE}/api/tokens`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ name:$("tkName").value, scope:$("tkScope").value, allowedCountries:$("tkCountries").value, expiresDays:$("tkExpires").value, note:$("tkNote").value }) });
+      if (r.ok) { $("tkName").value = ""; $("tkCountries").value = ""; $("tkNote").value = ""; notify("Token created!"); loadState(); }
     };
     async function toggleTk(id) { await fetch(`${ADMIN_BASE}/api/tokens`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ action:"toggle", id }) }); loadState(); }
     async function delTk(id) { if (!confirm("Delete this token?")) return; await fetch(`${ADMIN_BASE}/api/tokens?id=${encodeURIComponent(id)}`, { method:"DELETE" }); notify("Token deleted"); loadState(); }
     async function saveSettings() {
-      const r = await fetch(`${ADMIN_BASE}/api/settings`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ requireAuth:$("setRequireAuth").checked, allowIpv6:$("setAllowIpv6").checked, allowDomainLookup:$("setAllowDomain").checked, adminPath:$("setAdminPath").value, newPassword:$("setNewPassword").value }) });
+      const r = await fetch(`${ADMIN_BASE}/api/settings`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ requireAuth:$("setRequireAuth").checked, allowIpv6:$("setAllowIpv6").checked, allowDomainLookup:$("setAllowDomain").checked, cacheTtl:$("setCacheTtl").value, adminPath:$("setAdminPath").value, newPassword:$("setNewPassword").value }) });
       const res = await r.json(); if (!r.ok) return alert(res.error || "Error");
       $("setNewPassword").value = ""; notify("Settings saved!");
       if (res.adminPath && res.adminPath !== ADMIN_BASE) { location.pathname = res.adminPath; return; }
       loadState();
-    }
-    async function runLiveTest() {
-      const qs = new URLSearchParams({ scope:$("testScope").value });
-      if ($("testIp").value.trim()) qs.set("ip", $("testIp").value.trim());
-      if ($("testToken").value.trim()) qs.set("token", $("testToken").value.trim());
-      const r = await fetch(`/?${qs}`); $("testResult").textContent = JSON.stringify(await r.json(), null, 2); $("testResult").classList.remove("hidden");
     }
     loadState();
   </script>
