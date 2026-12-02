@@ -8,7 +8,17 @@ export const DEFAULT_SETTINGS = {
   allowDomainLookup: true,
   adminPasswordHash: "",
   sessionSecret: "",
+  adminPath: "/admin",
 };
+
+export function normalizeAdminPath(raw) {
+  let p = String(raw || "").trim();
+  if (!p) return "/admin";
+  if (!p.startsWith("/")) p = `/${p}`;
+  p = p.replace(/\/+$/, "").replace(/\/{2,}/g, "/");
+  if (!p || p === "/" || p === "/api" || !/^\/[a-zA-Z0-9/_-]+$/.test(p)) return null;
+  return p;
+}
 
 export function toHex(buf) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");

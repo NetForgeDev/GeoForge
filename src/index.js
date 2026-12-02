@@ -1,5 +1,5 @@
 import adminHtml from "./admin.html";
-import { getSettings, getTokens, hashPassword, randomHex, saveSettings, saveTokens, signSession, verifyAdminPassword, verifySession } from "./auth.js";
+import { getSettings, getTokens, hashPassword, randomHex, saveSettings, saveTokens, signSession, verifyAdminPassword, verifySession, normalizeAdminPath } from "./auth.js";
 import { getDbStats, getDownloadableFile, ipv4ToUint32, ipv6ToPair, lookupV4, lookupV6, resolveDomain } from "./geoip.js";
 
 function json(body, status = 200, extraHeaders = {}) {
@@ -23,11 +23,11 @@ function extractApiToken(request, url) {
   return auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
 }
 
-async function handleAdminApi(request, env, url, isHttps) {
-  const path = url.pathname;
+async function handleAdminApi(request, env, url, isHttps, adminBase) {
+  const path = url.pathname.slice(adminBase.length);
   const settings = await getSettings(env, true);
 
-  if (path === "/admin/api/login" && request.method === "POST") {
+  if (path === "/api/login" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
     if (!(await verifyAdminPassword(String(body.password || ""), env, settings))) {
       return json({ error: "رمز عبور اشتباه است" }, 401);
