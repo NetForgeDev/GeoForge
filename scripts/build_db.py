@@ -80,7 +80,7 @@ def build():
         for s, e, cid in v4_merged:
             f.write(struct.pack("<III", s, e, cid))
 
-    # خروجی ایران سازگار با اسکریپت PHP (!IB2s25s = 32 بایت)
+    # Iran-only output compatible with PHP script (!IB2s25s = 32 bytes)
     v4_iran_cidrs.sort(key=lambda x: x[0])
     with open(os.path.join(dist_dir, "db-v4-iran.bin"), "wb") as f:
         for ip_int, prefix in v4_iran_cidrs:
