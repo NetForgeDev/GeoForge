@@ -1,40 +1,42 @@
-name: Build GeoForge DB, Release & Deploy
+name: GeoForge Build & Deploy
 
 on:
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "src/index.js"
-      - "src/geoip.js"
-      - "src/auth.js"
-      - "src/admin.html"
-      - "scripts/build_db.py"
-      - "wrangler.example.jsonc"
-      - "package.json"
-      - ".github/workflows/update-and-deploy.yml"
+    inputs:
+      mode:
+        description: "Execution mode (all / db_only / deploy_only)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - db_only
+          - deploy_only
 
 permissions:
   contents: write
 
 jobs:
-  build-release-deploy:
+  run-pipeline:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
 
       - name: Set up Python
+        if: ${{ github.event.inputs.mode != 'deploy_only' }}
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Build binary GeoIP databases
+        if: ${{ github.event.inputs.mode != 'deploy_only' }}
         run: python scripts/build_db.py
 
       - name: Publish dated GitHub Release
+        if: ${{ github.event.inputs.mode != 'deploy_only' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -47,18 +49,25 @@ jobs:
             gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (Global IPv4/IPv6 + Iran PHP binary)."
           fi
 
-      - name: Prepare wrangler.jsonc from template
+      - name: Download latest DB files from Release (deploy_only)
+        if: ${{ github.event.inputs.mode == 'deploy_only' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p src
+          gh release download -p "db-v4-global.bin" -p "db-v6-global.bin" -p "countries.json" -D src --clobber
+
+      - name: Prepare wrangler.jsonc and Deploy Worker
+        if: ${{ github.event.inputs.mode != 'db_only' }}
         env:
           CF_KV_ID: ${{ secrets.CLOUDFLARE_KV_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CF_KV_ID" ]; then
             echo "Error: CLOUDFLARE_KV_ID secret is not set!"
             exit 1
           fi
           sed "s/REPLACE_WITH_YOUR_KV_NAMESPACE_ID/$CF_KV_ID/g" wrangler.example.jsonc > wrangler.jsonc
-
-      - name: Deploy to Cloudflare Workers
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          npm install --no-audit --no-fund
+          npx wrangler deploy
