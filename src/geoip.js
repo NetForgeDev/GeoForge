@@ -82,14 +82,26 @@ export function ipv6ToPair(ip) {
 }
 
 function formatCountry(cid) {
-  const [country_code, country_name, continent_code, continent_name] = countries[cid] || ["", "Unknown", "", ""];
+  const [country_code, country, continent_code, continent] = countries[cid] || ["", "Unknown", "", ""];
   return {
+    country: country || null,
     country_code: country_code || null,
-    country_name: country_name || null,
+    continent: continent || null,
     continent_code: continent_code || null,
-    continent_name: continent_name || null,
     flag: isoToFlag(country_code),
   };
+}
+
+export function extractHostname(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) {
+    try { s = new URL(s).hostname; } catch { return ""; }
+  } else {
+    s = s.split("/")[0];
+    if (/^[^:]+:\d+$/.test(s)) s = s.split(":")[0];
+  }
+  return /^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(s) ? s.toLowerCase() : "";
 }
 
 export function lookupV4(ipInt) {
