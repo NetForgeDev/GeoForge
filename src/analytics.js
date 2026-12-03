@@ -50,7 +50,7 @@ export async function queryAnalytics(accountId, apiToken, daysInput = 7) {
       runAeSql(
         accountId,
         apiToken,
-        `SELECT sum(_sample_interval * double1) AS total, sum(_sample_interval * double2) AS ok, sum(if(blob1 = 'blocked', _sample_interval * double1, 0)) AS blocked, sum(if(blob2 = 'IPv4', _sample_interval * double1, 0)) AS ipv4, sum(if(blob2 = 'IPv6', _sample_interval * double1, 0)) AS ipv6 FROM geoforge_events WHERE ${win}`
+        `SELECT sum(_sample_interval * double1) AS total, sum(_sample_interval * double2) AS ok, sumIf(_sample_interval * double1, blob1 = 'blocked') AS blocked, sumIf(_sample_interval * double1, blob2 = 'IPv4') AS ipv4, sumIf(_sample_interval * double1, blob2 = 'IPv6') AS ipv6 FROM geoforge_events WHERE ${win}`
       ),
       runAeSql(
         accountId,
