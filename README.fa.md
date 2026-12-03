@@ -82,7 +82,7 @@
    - جلوی **Admin Panel Path** دکمه **Generate** را بزنید تا آدرس `/admin` به یک مسیر مخفی تغییر کند.
    - دکمه **Save Settings** را بزنید.
 4. از تب **Apps & Country Access** برای اپلیکیشن‌هایتان توکن بسازید.
-5. *(اختیاری)* برای مشاهده آمار جهانی داخل پنل، یک توکن کلودفلر با دسترسی **Account ← Account Analytics ← Read** بسازید و همراه با **Account ID** در تب **Settings ← Global Analytics Engine** وارد کنید.
+5. *(اختیاری)* برای مشاهده آمار جهانی داخل پنل، بخش **Workers Analytics Engine** را در کلودفلر فعال کنید، یک Variable با نام `ENABLE_ANALYTICS` و مقدار `true` در گیت‌هاب بسازید، و سپس یک توکن کلودفلر با دسترسی **Account ← Account Analytics ← Read** همراه با **Account ID** در تب **Settings ← Global Analytics Engine** وارد کنید.
 
 ---
 

@@ -82,7 +82,7 @@ In your GitHub repository, go to **Settings → Secrets and variables → Action
    - Click **Generate** next to **Admin Panel Path** to hide `/admin` behind a secret path.
    - Click **Save Settings**.
 4. Open **Apps & Country Access** to create API tokens for your apps.
-5. *(Optional)* To view global analytics inside the dashboard, create a Cloudflare API Token with **Account | Account Analytics | Read** and enter it with your **Account ID** under **Settings → Global Analytics Engine**.
+5. *(Optional)* To view global analytics inside the dashboard, enable **Workers Analytics Engine** in Cloudflare, add a GitHub Repository Variable `ENABLE_ANALYTICS` = `true`, and enter your **Account ID** + a Cloudflare API Token with **Account | Account Analytics | Read** under **Settings → Global Analytics Engine**.
 
 ---
 

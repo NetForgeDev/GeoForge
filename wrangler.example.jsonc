@@ -7,11 +7,5 @@
       "binding": "GEOIP_KV",
       "id": "718ef291fe574df48d5c3010d06cf62d"
     }
-  ],
-  "analytics_engine_datasets": [
-    {
-      "binding": "GEOIP_AE",
-      "dataset": "geoforge_events"
-    }
   ]
 }
