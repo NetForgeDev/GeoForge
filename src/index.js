@@ -94,6 +94,59 @@ async function lookupSingle(rawInput, settings, allowedCountries) {
   return { status: 200, body: { success: true, ip: resolvedIp, query, type, ...loc } };
 }
 
+async function runBatch(rawIps, settings, allowedCountries) {
+  const items = rawIps.slice(0, 500).map((s) => String(s || "").trim());
+  const budget = { left: 48 };
+  const dnsCache = new Map();
+  const uniqueHosts = [];
+  let ipCount = 0;
+  let skippedDomains = 0;
+
+  for (const item of items) {
+    if (ipv4ToUint32(item) !== null || ipv6ToPair(item) !== null) {
+      ipCount++;
+      continue;
+    }
+    const host = settings.allowDomainLookup ? extractHostname(item) : "";
+    if (host && !dnsCache.has(host)) {
+      dnsCache.set(host, undefined);
+      uniqueHosts.push(host);
+    }
+  }
+
+  await Promise.all(
+    uniqueHosts.map(async (host) => {
+      if (budget.left <= 0) {
+        dnsCache.set(host, "__LIMIT__");
+        return;
+      }
+      const ip = await resolveDomain(host, settings.allowIpv6, budget);
+      dnsCache.set(host, ip || null);
+    })
+  );
+
+  const results = await Promise.all(
+    items.map(async (item) => {
+      if (ipv4ToUint32(item) === null && ipv6ToPair(item) === null && settings.allowDomainLookup) {
+        const host = extractHostname(item);
+        if (host) {
+          const cached = dnsCache.get(host);
+          if (cached === "__LIMIT__") {
+            skippedDomains++;
+            return { success: false, ip: null, query: item, message: "Skipped: batch DNS limit reached (max ~48 domain lookups per request)" };
+          }
+          if (!cached) return { success: false, ip: null, query: item, message: "Could not resolve domain to IP" };
+          const r = await lookupSingle(cached, { ...settings, allowDomainLookup: false }, allowedCountries);
+          return { ...r.body, query: item };
+        }
+      }
+      return (await lookupSingle(item, settings, allowedCountries)).body;
+    })
+  );
+
+  return { success: true, count: results.length, summary: { ips: ipCount, uniqueDomains: uniqueHosts.length, skippedDomains }, results };
+}
+
 async function handleAdminApi(request, env, url, isHttps, adminBase) {
   const path = url.pathname.slice(adminBase.length);
   const settings = await getSettings(env, true);

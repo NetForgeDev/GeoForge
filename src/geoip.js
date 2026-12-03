@@ -116,8 +116,10 @@ export function lookupV6(hi, lo) {
   return null;
 }
 
-export async function resolveDomain(hostname, allowV6) {
+export async function resolveDomain(hostname, allowV6, budget = null) {
   const query = async (type) => {
+    if (budget && budget.left <= 0) return null;
+    if (budget) budget.left--;
     const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`, { headers: { Accept: "application/dns-json" } });
     if (!r.ok) return null;
     const rec = ((await r.json()).Answer || []).find((a) => a.type === (type === "A" ? 1 : 28));
