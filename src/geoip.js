@@ -1,6 +1,7 @@
 import v4GlobalBuf from "./db-v4-global.bin";
 import v6GlobalBuf from "./db-v6-global.bin";
 import countries from "./countries.json";
+import meta from "./meta.json";
 
 const v4Global = new Uint32Array(v4GlobalBuf);
 const v4GlobalCount = v4Global.length / 3;
@@ -134,6 +135,7 @@ export function getDbStats() {
     v6GlobalCount,
     countriesCount: countries.length - 1,
     sizesKB: { v4Global: Math.round(v4GlobalBuf.byteLength / 1024), v6Global: Math.round(v6GlobalBuf.byteLength / 1024) },
+    meta,
   };
 }
 

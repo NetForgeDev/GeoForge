@@ -170,6 +170,7 @@
           <img class="mob-logo" alt="GeoForge" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
           <span class="header-title" id="pageTitle">Overview</span>
           <span class="badge ok">● Edge Live</span>
+          <span class="badge" id="dbAgeBadge">DB: --</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
           <button class="btn sec sm" id="themeBtn" onclick="toggleTheme()">☀️ Light</button>
@@ -189,7 +190,7 @@
             <div class="grid-4" id="metricsGrid" style="margin-bottom:0;"></div>
           </div>
           <div class="card">
-            <div class="card-hd"><div><h3 class="card-title">Edge Database Exports</h3><p class="card-sub">Download bundled binary databases directly from Worker RAM</p></div></div>
+            <div class="card-hd"><div><h3 class="card-title">Edge Database Exports</h3><p class="card-sub" id="dbUpdatedMeta">Download bundled binary databases directly from Worker RAM</p></div></div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button class="btn sec" onclick="downloadDb('db-v4-global.bin')">db-v4-global.bin</button>
               <button class="btn sec" onclick="downloadDb('db-v6-global.bin')">db-v6-global.bin</button>
@@ -362,6 +363,12 @@
       addStat($("statsGrid"), "IPv6 Global Ranges", stats.v6GlobalCount.toLocaleString(), `${stats.sizesKB.v6Global.toLocaleString()} KB in Edge RAM`);
       addStat($("statsGrid"), "Countries & Regions", stats.countriesCount.toLocaleString(), "Zero-byte emoji flags");
       addStat($("statsGrid"), "App Tokens", `${tokens.filter((t) => t.active).length} / ${tokens.length}`, settings.requireAuth ? "Auth Required" : "Public Mode");
+      if (stats.meta && stats.meta.updatedAt) {
+        const dt = new Date(stats.meta.updatedAt);
+        const localStr = isNaN(dt) ? stats.meta.updatedAt : dt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+        $("dbAgeBadge").textContent = `Updated: ${localStr}`;
+        $("dbUpdatedMeta").textContent = `Last DB build: ${localStr} · IPv4: ${stats.meta.v4Source || "-"} · IPv6: ${stats.meta.v6Source || "-"}`;
+      }
 
       $("metricsGrid").innerHTML = "";
       addStat($("metricsGrid"), "Total Lookups", metrics.total.toLocaleString(), `Since ${metrics.startedAt.slice(0,16).replace("T"," ")} UTC`);

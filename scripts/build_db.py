@@ -1,4 +1,5 @@
 import csv
+from datetime import datetime, timezone
 import io
 import ipaddress
 import json
@@ -109,7 +110,7 @@ def load_ipv4():
 
             if len(ranges) < 50000:
                 raise RuntimeError(f"Too few IPv4 rows: {len(ranges)}")
-            return ranges, iran_cidrs, countries, country_map, iso_to_cid
+            return ranges, iran_cidrs, countries, country_map, iso_to_cid, url
         except Exception as err:
             print(f"IPv4 source failed ({url}): {err}")
     raise RuntimeError("All IPv4 sources failed.")
@@ -136,15 +137,15 @@ def load_ipv6(countries, country_map, iso_to_cid):
                 ranges.append((s_int, e_int, cid))
             if len(ranges) < 10000:
                 raise RuntimeError(f"Too few IPv6 rows: {len(ranges)}")
-            return ranges, c_copy, i2c_copy
+            return ranges, c_copy, i2c_copy, url
         except Exception as err:
             print(f"IPv6 source failed ({url}): {err}")
     raise RuntimeError("All IPv6 sources failed.")
 
 
 def build():
-    v4_ranges, v4_iran_cidrs, countries, country_map, iso_to_cid = load_ipv4()
-    v6_ranges, countries, iso_to_cid = load_ipv6(countries, country_map, iso_to_cid)
+    v4_ranges, v4_iran_cidrs, countries, country_map, iso_to_cid, v4_url = load_ipv4()
+    v6_ranges, countries, iso_to_cid, v6_url = load_ipv6(countries, country_map, iso_to_cid)
 
     v4_merged = merge_ranges(v4_ranges)
     with open(os.path.join(src_dir, "db-v4-global.bin"), "wb") as f:
@@ -169,6 +170,18 @@ def build():
 
     with open(os.path.join(src_dir, "countries.json"), "w", encoding="utf-8") as f:
         json.dump(countries, f, ensure_ascii=False, separators=(",", ":"))
+
+    meta = {
+        "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "v4Source": v4_url.split("/")[2] if "://" in v4_url else v4_url,
+        "v6Source": v6_url.split("/")[2] if "://" in v6_url else v6_url,
+        "v4Count": len(v4_merged),
+        "v6Count": len(v6_merged),
+        "v4IranCount": len(v4_iran_cidrs),
+        "v6IranCount": len(v6_iran),
+    }
+    with open(os.path.join(src_dir, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, separators=(",", ":"))
 
     print(f"Done! v4={len(v4_merged)} (IR={len(v4_iran_cidrs)}), v6={len(v6_merged)} (IR={len(v6_iran)})")
 

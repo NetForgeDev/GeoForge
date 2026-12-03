@@ -42,11 +42,13 @@ jobs:
         run: |
           DATE_STR=$(date -u +%Y-%m-%d)
           TAG=$(date -u +%Y.%m.%d)
-          FILES="src/db-v4-global.bin src/db-v6-global.bin src/countries.json dist/db-v4-iran.bin dist/db-v6-iran.bin"
+          zip -j geoforge-global.zip src/db-v4-global.bin src/db-v6-global.bin src/countries.json src/meta.json
+          zip -j geoforge-iran.zip dist/db-v4-iran.bin dist/db-v6-iran.bin
+          FILES="geoforge-global.zip geoforge-iran.zip"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (Global IPv4/IPv6 + Iran IPv4/IPv6 binaries)."
+            gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (geoforge-global.zip + geoforge-iran.zip)."
           fi
 
       - name: Download latest DB files from Release (deploy_only)
@@ -55,7 +57,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p src
-          gh release download -p "db-v4-global.bin" -p "db-v6-global.bin" -p "countries.json" -D src --clobber
+          gh release download -p "geoforge-global.zip" -D /tmp --clobber
+          unzip -o /tmp/geoforge-global.zip -d src
+          rm -f /tmp/geoforge-global.zip
 
       - name: Prepare wrangler.jsonc and Deploy Worker
         if: ${{ github.event.inputs.mode != 'db_only' }}

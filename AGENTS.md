@@ -22,14 +22,14 @@
   - `src/countries.json` — Dictionary `[[iso, name, continent_code, continent_name], ...]`
   - `dist/db-v4-iran.bin` — Big-Endian `!IB2s25s` (32 bytes/row, Iran IPv4 CIDRs for offline tools)
   - `dist/db-v6-iran.bin` — Little-Endian `<QQQQ` (32 bytes/row, Iran IPv6 ranges for offline tools)
-- `.gitignore`: Excludes `src/*.bin`, `src/countries.json`, `dist/`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
+- `.gitignore`: Excludes `src/*.bin`, `src/countries.json`, `src/meta.json`, `dist/`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
 - `wrangler.example.jsonc`: Public template (`REPLACE_WITH_YOUR_KV_NAMESPACE_ID`). CI generates `wrangler.jsonc` dynamically using `secrets.CLOUDFLARE_KV_ID`.
 - `src/geoip.js`: Wraps `.bin` buffers in `Uint32Array` (with `/8` 256-entry jump table) and `BigUint64Array`, parses IPv4/IPv6/`::ffff:` mapped addresses, extracts hostnames from domains/URLs, resolves DNS via Cloudflare DoH with subrequest `budget`, computes emoji flags in 0 bytes, and exports `getCountriesList()`.
 - `src/auth.js`: KV helpers (`cacheTtl: 60` for public API reads, `fresh = true` for admin API reads), default admin password fallback `"0000"`, `SHA-256 + salt` password hashing, auto-generated persistent `sessionSecret` in KV, `HMAC-SHA256` session cookies (`Path=/`), and `normalizeAdminPath()`.
 - `src/index.js`: Main router (`/` & `/api` single lookup, `POST /batch` up to 500 items with hostname deduplication and ~48 DNS subrequest budget, dynamic `adminBase` routing, and `/api/*` admin endpoints including `/api/lookup` and `/api/batch` admin bypass).
 - `src/admin.html`: Self-contained dark-glassmorphic SPA (`lang="en"`), zero external CDN deps, SVG data-URI favicon + inline logo, Overview/Telemetry, Playground & Snippets (`cURL`, `JS`, `PHP`, `Python`), Token Manager with visual country picker/editor/regenerator, and Settings with path/password generators.
 - `sdk/`: Zero-dependency drop-in client libraries (`sdk/js/geoforge.js`, `sdk/php/GeoForge.php`, `sdk/python/geoforge.py`) supporting both Worker API mode and offline IPv4/IPv6 `.bin` binary lookup mode (global 12B/40B + `countries.json` and Iran-only 32B `db-v4-iran.bin` / `db-v6-iran.bin`) with country filtering helpers (`isCountry`, `allowOnly`, `isBlocked`).
-- `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC) and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads existing `.bin` assets from latest Release without creating a new Release).
+- `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC) and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads `geoforge-global.zip` from the latest Release without creating a new Release). Publishes dated ZIP bundles (`geoforge-global.zip` + `geoforge-iran.zip`).
 
 ## 4. KV Schema (`GEOIP_KV`)
 - `settings`: `{ requireAuth: boolean, allowIpv6: boolean, allowDomainLookup: boolean, cacheTtl: number, adminPath: string, adminPasswordHash: string, sessionSecret: string }`
