@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="15%" r="85%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="65%" stop-color="#0b1120"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </radialGradient>
+    <linearGradient id="accentGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.25"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="2"/>
+  <circle cx="64" cy="64" r="42" stroke="url(#ringGrad)" stroke-width="2"/>
+  <ellipse cx="64" cy="64" rx="21" ry="42" stroke="#3b82f6" stroke-opacity="0.28" stroke-width="1.5"/>
+  <path d="M22 64H106M30 44Q64 52 98 44M30 84Q64 76 98 84" stroke="#3b82f6" stroke-opacity="0.28" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z" fill="url(#accentGrad)"/>
+  <circle cx="64" cy="56" r="10" fill="#070b14"/>
+  <circle cx="64" cy="56" r="4.5" fill="#e0f2fe"/>
+  <circle cx="96" cy="36" r="4" fill="#10b981"/>
+</svg>
