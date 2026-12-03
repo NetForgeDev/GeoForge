@@ -116,8 +116,8 @@ class GeoForgeBinary(_BaseFilterMixin):
                 return {"success": False, "ip": str(addr), "query": raw, "message": "IPv4 binary database not found"}
             return self._search_v4(str(addr), int(addr))
 
-        if not self.v6_bin_path or not os.path.exists(self.v6_bin_path) or self.countries is None:
-            return {"success": False, "ip": str(addr), "query": raw, "message": "IPv6 binary database or countries.json not found"}
+        if not self.v6_bin_path or not os.path.exists(self.v6_bin_path):
+            return {"success": False, "ip": str(addr), "query": raw, "message": "IPv6 binary database not found"}
         return self._search_v6(str(addr), int(addr))
 
     def lookup_batch(self, ips: list[str]) -> dict:
@@ -152,17 +152,24 @@ class GeoForgeBinary(_BaseFilterMixin):
         return {"success": False, "ip": ip_str, "query": ip_str, "type": "IPv4", "message": "IP not found in database"}
 
     def _search_v6(self, ip_str: str, target: int) -> dict:
-        rec_size = 40
+        is_global = self.countries is not None
+        rec_size = 40 if is_global else 32
         total = os.path.getsize(self.v6_bin_path) // rec_size
         low, high = 0, total - 1
         with open(self.v6_bin_path, "rb") as f:
             while low <= high:
                 mid = (low + high) // 2
                 f.seek(mid * rec_size)
-                s_hi, s_lo, e_hi, e_lo, cid = struct.unpack("<QQQQQ", f.read(rec_size))
+                buf = f.read(rec_size)
+                if is_global:
+                    s_hi, s_lo, e_hi, e_lo, cid = struct.unpack("<QQQQQ", buf)
+                else:
+                    s_hi, s_lo, e_hi, e_lo = struct.unpack("<QQQQ", buf)
                 s, e = (s_hi << 64) | s_lo, (e_hi << 64) | e_lo
                 if s <= target <= e:
-                    return self._format_cid(ip_str, "IPv6", cid)
+                    if is_global:
+                        return self._format_cid(ip_str, "IPv6", cid)
+                    return {"success": True, "ip": ip_str, "query": ip_str, "type": "IPv6", "country": "Iran", "country_code": "IR", "flag": _iso_to_flag("IR")}
                 if target < s:
                     high = mid - 1
                 else:

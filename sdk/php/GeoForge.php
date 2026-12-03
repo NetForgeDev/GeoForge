@@ -9,7 +9,9 @@ class GeoForge {
     private string $token = '';
     private int $timeout = 8;
     private ?string $binPath = null;
+    private ?string $v6BinPath = null;
     private ?array $countries = null;
+    private bool $offlineMode = false;
 
     public function __construct(string $baseUrl, string $token = '', int $timeout = 8) {
         $this->baseUrl = rtrim($baseUrl, '/');
@@ -17,10 +19,12 @@ class GeoForge {
         $this->timeout = max(1, $timeout);
     }
 
-    /** Create an offline instance reading .bin directly (pass $countriesJsonPath for 12-byte global db-v4-global.bin). */
-    public static function fromBinary(string $binPath, ?string $countriesJsonPath = null): self {
+    /** Create an offline instance reading .bin files directly (pass $countriesJsonPath for global 12B/40B files). */
+    public static function fromBinary(?string $binPath = null, ?string $countriesJsonPath = null, ?string $v6BinPath = null): self {
         $instance = new self('');
+        $instance->offlineMode = true;
         $instance->binPath = $binPath;
+        $instance->v6BinPath = $v6BinPath;
         if ($countriesJsonPath !== null && file_exists($countriesJsonPath)) {
             $decoded = json_decode((string) file_get_contents($countriesJsonPath), true);
             $instance->countries = is_array($decoded) ? $decoded : [];
@@ -30,7 +34,7 @@ class GeoForge {
 
     /** Lookup IPv4, IPv6, domain, or URL (null/empty = caller IP in API mode). */
     public function lookup(?string $ip = null): array {
-        if ($this->binPath !== null) {
+        if ($this->offlineMode) {
             return $this->lookupOffline((string) $ip);
         }
         $qs = ($ip !== null && trim($ip) !== '') ? '?ip=' . rawurlencode(trim($ip)) : '';
@@ -39,7 +43,7 @@ class GeoForge {
 
     /** Batch lookup up to 500 IPs / ~48 unique domains (API mode only). */
     public function lookupBatch(array $ips): array {
-        if ($this->binPath !== null) {
+        if ($this->offlineMode) {
             return ['success' => true, 'count' => count($ips), 'results' => array_map([$this, 'lookupOffline'], $ips)];
         }
         return $this->request('POST', '/batch', ['ips' => array_values($ips)]);
@@ -68,23 +72,29 @@ class GeoForge {
 
     private function lookupOffline(string $ip): array {
         $ip = trim($ip);
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            $bin16 = @inet_pton($ip);
+            if ($bin16 !== false && substr($bin16, 0, 12) === "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\xff") {
+                $mapped = @inet_ntop(substr($bin16, 12, 4));
+                if ($mapped !== false) $ip = $mapped;
+            } else {
+                return $this->lookupV6Offline($ip, $bin16);
+            }
+        }
         if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-            return ['success' => false, 'ip' => null, 'query' => $ip, 'message' => 'Offline binary mode supports IPv4 only'];
+            return ['success' => false, 'ip' => null, 'query' => $ip, 'message' => 'Invalid IP address'];
         }
         if (!$this->binPath || !file_exists($this->binPath)) {
-            return ['success' => false, 'ip' => $ip, 'query' => $ip, 'message' => 'Binary database file not found'];
+            return ['success' => false, 'ip' => $ip, 'query' => $ip, 'message' => 'IPv4 binary database not found'];
         }
         $fp = fopen($this->binPath, 'rb');
-        if (!$fp) {
-            return ['success' => false, 'ip' => $ip, 'query' => $ip, 'message' => 'Could not open binary database'];
-        }
+        if (!$fp) return ['success' => false, 'ip' => $ip, 'query' => $ip, 'message' => 'Could not open IPv4 binary database'];
 
         $isGlobal = $this->countries !== null;
         $recSize = $isGlobal ? 12 : 32;
         $total = (int) floor(filesize($this->binPath) / $recSize);
         $target = (float) sprintf('%u', ip2long($ip));
-        $low = 0;
-        $high = $total - 1;
+        $low = 0; $high = $total - 1;
 
         while ($low <= $high) {
             $mid = ($low + $high) >> 1;
@@ -92,8 +102,7 @@ class GeoForge {
             $buf = fread($fp, $recSize);
             if ($isGlobal) {
                 $u = unpack('Vs/Ve/Vcid', $buf);
-                $s = (float) sprintf('%u', $u['s']);
-                $e = (float) sprintf('%u', $u['e']);
+                $s = (float) sprintf('%u', $u['s']); $e = (float) sprintf('%u', $u['e']);
             } else {
                 $u = unpack('Nnet/Cprefix/A2iso/A25name', $buf);
                 $s = (float) sprintf('%u', $u['net']);
@@ -112,6 +121,45 @@ class GeoForge {
         }
         fclose($fp);
         return ['success' => false, 'ip' => $ip, 'query' => $ip, 'type' => 'IPv4', 'message' => 'IP not found in database'];
+    }
+
+    private function lookupV6Offline(string $ip, $bin16): array {
+        if ($bin16 === false || strlen($bin16) !== 16) {
+            return ['success' => false, 'ip' => null, 'query' => $ip, 'message' => 'Invalid IPv6 address'];
+        }
+        if (!$this->v6BinPath || !file_exists($this->v6BinPath)) {
+            return ['success' => false, 'ip' => $ip, 'query' => $ip, 'message' => 'IPv6 binary database not found'];
+        }
+        $fp = fopen($this->v6BinPath, 'rb');
+        if (!$fp) return ['success' => false, 'ip' => $ip, 'query' => $ip, 'message' => 'Could not open IPv6 binary database'];
+
+        $isGlobal = $this->countries !== null;
+        $recSize = $isGlobal ? 40 : 32;
+        $total = (int) floor(filesize($this->v6BinPath) / $recSize);
+        $low = 0; $high = $total - 1;
+
+        while ($low <= $high) {
+            $mid = ($low + $high) >> 1;
+            fseek($fp, $mid * $recSize);
+            $buf = fread($fp, $recSize);
+            $sBin = strrev(substr($buf, 0, 8)) . strrev(substr($buf, 8, 8));
+            $eBin = strrev(substr($buf, 16, 8)) . strrev(substr($buf, 24, 8));
+            if (strcmp($bin16, $sBin) < 0) {
+                $high = $mid - 1;
+            } elseif (strcmp($bin16, $eBin) > 0) {
+                $low = $mid + 1;
+            } else {
+                fclose($fp);
+                if ($isGlobal) {
+                    $cid = unpack('Vcid', substr($buf, 32, 4))['cid'];
+                    $c = $this->countries[$cid] ?? ['', 'Unknown', '', ''];
+                    return ['success' => true, 'ip' => $ip, 'query' => $ip, 'type' => 'IPv6', 'continent' => $c[3] ?: null, 'continent_code' => $c[2] ?: null, 'country' => $c[1] ?: null, 'country_code' => $c[0] ?: null, 'flag' => self::isoToFlag($c[0])];
+                }
+                return ['success' => true, 'ip' => $ip, 'query' => $ip, 'type' => 'IPv6', 'country' => 'Iran', 'country_code' => 'IR', 'flag' => self::isoToFlag('IR')];
+            }
+        }
+        fclose($fp);
+        return ['success' => false, 'ip' => $ip, 'query' => $ip, 'type' => 'IPv6', 'message' => 'IP not found in database'];
     }
 
     private function request(string $method, string $path, ?array $body = null): array {
