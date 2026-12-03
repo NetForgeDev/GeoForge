@@ -42,11 +42,11 @@ jobs:
         run: |
           DATE_STR=$(date -u +%Y-%m-%d)
           TAG=$(date -u +%Y.%m.%d)
-          FILES="src/db-v4-global.bin src/db-v6-global.bin src/countries.json dist/db-v4-iran.bin"
+          FILES="src/db-v4-global.bin src/db-v6-global.bin src/countries.json dist/db-v4-iran.bin dist/db-v6-iran.bin"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (Global IPv4/IPv6 + Iran PHP binary)."
+            gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (Global IPv4/IPv6 + Iran IPv4/IPv6 binaries)."
           fi
 
       - name: Download latest DB files from Release (deploy_only)

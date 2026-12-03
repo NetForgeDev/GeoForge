@@ -1,4 +1,4 @@
-# GeoForge — AI Handoff & System Architecture
+# GeoForge — AI Agent Instructions & Architecture (AGENTS.md)
 
 > **Instructions for AI Assistants:** Read this document completely before modifying any file in this repository. It defines the project goals, strict Cloudflare Workers constraints, binary schemas, KV structure, and roadmap.
 
@@ -13,14 +13,15 @@
 - **Zero Per-Request KV Writes:** NEVER write analytics, counters, or rate-limit records to KV on public API requests (would exhaust the 1,000 free writes/day limit). Use in-memory isolate counters only.
 - **Zero-I/O Edge Lookups:** Geolocation databases are bundled directly into the Worker as `.bin` files (`ArrayBuffer` via Wrangler) and searched in RAM. Do NOT replace this with D1, KV per-IP reads, or JSON/CSV parsing.
 - **No Separate Iran DB in Cloudflare:** Only global IPv4/IPv6 binaries live in `src/`. Per-token country restrictions filter the unified global database dynamically.
-- **Keep `dist/db-v4-iran.bin` PHP-Compatible:** The Python build script exports a 32-byte Big-Endian `!IB2s25s` Iran-only IPv4 binary to `dist/db-v4-iran.bin` for GitHub Releases and standalone PHP hosts. Never break this format.
+- **Keep `dist/db-v4-iran.bin` & `dist/db-v6-iran.bin` Format-Compatible:** The Python build script exports `dist/db-v4-iran.bin` (32-byte Big-Endian `!IB2s25s`) and `dist/db-v6-iran.bin` (32-byte Little-Endian `<QQQQ`) for GitHub Releases and language-agnostic offline use. Never break these formats.
 
 ## 3. Repository Structure
 - `scripts/build_db.py`: Zero-dependency Python 3.12 builder. Downloads `datasets/geoip2-ipv4` and `sapics/ip-location-db` IPv6 CSVs, drops `geoname_id`, `is_anonymous_proxy`, `is_satellite_provider`, merges contiguous same-country ranges, and writes:
   - `src/db-v4-global.bin` — Little-Endian `<III` (12 bytes/row: `start_ip`, `end_ip`, `country_id`)
   - `src/db-v6-global.bin` — Little-Endian `<QQQQQ` (40 bytes/row: `start_hi`, `start_lo`, `end_hi`, `end_lo`, `country_id`)
   - `src/countries.json` — Dictionary `[[iso, name, continent_code, continent_name], ...]`
-  - `dist/db-v4-iran.bin` — Big-Endian `!IB2s25s` (32 bytes/row, Iran CIDRs only for PHP)
+  - `dist/db-v4-iran.bin` — Big-Endian `!IB2s25s` (32 bytes/row, Iran IPv4 CIDRs for offline tools)
+  - `dist/db-v6-iran.bin` — Little-Endian `<QQQQ` (32 bytes/row, Iran IPv6 ranges for offline tools)
 - `.gitignore`: Excludes `src/*.bin`, `src/countries.json`, `dist/`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
 - `wrangler.example.jsonc`: Public template (`REPLACE_WITH_YOUR_KV_NAMESPACE_ID`). CI generates `wrangler.jsonc` dynamically using `secrets.CLOUDFLARE_KV_ID`.
 - `src/geoip.js`: Wraps `.bin` buffers in `Uint32Array` (with `/8` 256-entry jump table) and `BigUint64Array`, parses IPv4/IPv6/`::ffff:` mapped addresses, extracts hostnames from domains/URLs, resolves DNS via Cloudflare DoH with subrequest `budget`, computes emoji flags in 0 bytes, and exports `getCountriesList()`.
