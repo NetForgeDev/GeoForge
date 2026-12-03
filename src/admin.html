@@ -1,261 +1,312 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GeoForge — Edge GeoIP Control Plane</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
   <style>
-    :root { --bg:#070b14; --panel:rgba(15,23,42,.88); --panel2:#0b1220; --bd:#1e293b; --tx:#f8fafc; --mu:#94a3b8; --pr:#3b82f6; --prh:#2563eb; --ok:#10b981; --warn:#f59e0b; --err:#ef4444; }
-    * { box-sizing:border-box; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-    body { margin:0; background:radial-gradient(ellipse at top,#172554 0%,var(--bg) 55%); color:var(--tx); min-height:100vh; display:flex; flex-direction:column; }
-    .wrap { max-width:1140px; width:100%; margin:0 auto; padding:24px 16px 32px; flex:1; }
-    .card { background:var(--panel); backdrop-filter:blur(14px); border:1px solid var(--bd); border-radius:16px; padding:20px; margin-bottom:16px; box-shadow:0 12px 32px rgba(0,0,0,.28); }
-    .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
-    .brand { display:flex; align-items:center; gap:12px; }
-    .logo { width:42px; height:42px; border-radius:12px; display:block; box-shadow:0 0 24px rgba(59,130,246,.32); flex-shrink:0; }
-    .badge { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:99px; font-size:12px; font-weight:500; background:#1e293b; border:1px solid #334155; color:#cbd5e1; }
-    .badge.ok { color:#34d399; border-color:#065f46; background:#064e3b44; }
-    .badge.off { color:#f87171; border-color:#7f1d1d; background:#7f1d1d44; }
-    .badge.warn { color:#fbbf24; border-color:#92400e; background:#78350f44; }
-    .dot { width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
-    .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
-    .stat { background:var(--panel2); border:1px solid var(--bd); border-radius:12px; padding:15px; }
-    .stat .lbl { color:var(--mu); font-size:12px; font-weight:500; }
-    .stat .num { font-size:22px; font-weight:700; color:#60a5fa; margin-top:6px; letter-spacing:-.02em; }
-    .stat .sub { font-size:11px; color:var(--mu); margin-top:4px; }
-    .tabs { display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; border-bottom:1px solid var(--bd); padding-bottom:12px; }
-    .tab { padding:9px 16px; border-radius:10px; border:1px solid var(--bd); background:var(--panel2); color:var(--mu); cursor:pointer; font-size:13px; font-weight:600; transition:.15s; }
-    .tab:hover { color:var(--tx); border-color:#334155; }
-    .tab.active { background:var(--pr); color:#fff; border-color:var(--pr); }
-    input,select,textarea { width:100%; padding:10px 12px; border-radius:10px; border:1px solid #334155; background:var(--panel2); color:var(--tx); font-size:13px; outline:none; }
-    input:focus,select:focus,textarea:focus { border-color:var(--pr); box-shadow:0 0 0 3px rgba(59,130,246,.15); }
-    button { padding:9px 14px; border-radius:10px; border:none; background:var(--pr); color:#fff; cursor:pointer; font-size:13px; font-weight:600; transition:.15s; white-space:nowrap; }
-    button:hover { background:var(--prh); }
-    button.sec { background:#1e293b; border:1px solid #334155; color:#e2e8f0; }
-    button.sec:hover { background:#334155; }
-    button.danger { background:#7f1d1d; color:#fecaca; }
-    button.danger:hover { background:#dc2626; color:#fff; }
-    button.sm { padding:5px 9px; font-size:11px; border-radius:8px; }
-    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .row > * { flex:1; min-width:150px; }
-    .inline-grp { display:flex; gap:8px; align-items:center; }
-    .inline-grp input { flex:1; }
-    .sw-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:13px 0; border-bottom:1px solid var(--bd); }
-    .sw-row:last-child { border-bottom:none; }
-    input[type="checkbox"] { width:20px; height:20px; accent-color:var(--pr); cursor:pointer; }
-    table { width:100%; border-collapse:collapse; margin-top:12px; font-size:13px; }
-    th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--bd); vertical-align:middle; }
-    th { color:var(--mu); font-weight:600; font-size:12px; text-transform:uppercase; }
-    code { background:#020617; padding:3px 7px; border-radius:6px; border:1px solid #1e293b; font-family:ui-monospace,monospace; font-size:12px; color:#93c5fd; }
-    pre { background:#020617; border:1px solid var(--bd); border-radius:12px; padding:14px; overflow:auto; font-size:12px; font-family:ui-monospace,monospace; line-height:1.5; margin:10px 0 0; }
-    .res-hero { display:flex; align-items:center; gap:16px; background:var(--panel2); border:1px solid #1e3a8a; border-radius:12px; padding:14px 18px; margin-top:12px; }
-    .res-flag { font-size:42px; line-height:1; }
-    .picker-box { background:var(--panel2); border:1px solid var(--bd); border-radius:12px; padding:12px; margin-top:10px; }
-    .chips { display:flex; gap:6px; flex-wrap:wrap; margin:8px 0; }
-    .chip { display:inline-flex; align-items:center; gap:5px; background:#1e3a8a66; border:1px solid #3b82f688; color:#dbeafe; padding:3px 8px; border-radius:99px; font-size:12px; cursor:pointer; }
-    .country-grid { max-height:150px; overflow-y:auto; display:grid; grid-template-columns:repeat(auto-fill,minmax(175px,1fr)); gap:6px; margin-top:8px; }
-    .c-opt { display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:8px; border:1px solid var(--bd); background:#0f172a; font-size:12px; cursor:pointer; text-align:left; color:var(--tx); }
-    .c-opt.sel { border-color:var(--pr); background:#1e3a8a55; }
-    .footer { border-top:1px solid var(--bd); padding:16px; text-align:center; font-size:12px; color:var(--mu); }
-    .footer a { color:#cbd5e1; text-decoration:none; display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:99px; border:1px solid var(--bd); background:var(--panel2); transition:.15s; }
-    .footer a:hover { border-color:var(--pr); color:#fff; }
-    .hidden { display:none !important; }
-    .toast { position:fixed; bottom:20px; right:20px; background:var(--ok); color:#022c22; padding:10px 18px; border-radius:10px; font-weight:700; font-size:13px; z-index:99; box-shadow:0 10px 25px rgba(0,0,0,.4); }
+    :root {
+      --r-sm: 6px; --r-md: 10px; --r-lg: 14px;
+      --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --accent: #2563eb; --accent-h: #1d4ed8; --accent-fg: #ffffff;
+      --ok: #16a34a; --warn: #d97706; --err: #dc2626;
+    }
+    [data-theme="dark"] {
+      --bg: #09090b; --surface: #111114; --elevated: #18181b; --muted: #27272a;
+      --bd: #27272a; --bd-strong: #3f3f46; --tx: #fafafa; --tx-2: #a1a1aa; --tx-3: #71717a;
+      --ok-bg: rgba(22,163,74,.14); --warn-bg: rgba(217,119,6,.15); --err-bg: rgba(220,38,38,.15);
+    }
+    [data-theme="light"] {
+      --bg: #f4f4f5; --surface: #ffffff; --elevated: #fafafa; --muted: #f4f4f5;
+      --bd: #e4e4e7; --bd-strong: #d4d4d8; --tx: #09090b; --tx-2: #52525b; --tx-3: #71717a;
+      --ok-bg: rgba(22,163,74,.1); --warn-bg: rgba(217,119,6,.12); --err-bg: rgba(220,38,38,.1);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--tx); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    .shell { display: flex; min-height: 100vh; width: 100%; }
+    .sidebar { width: 244px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--bd); display: flex; flex-direction: column; padding: 16px 12px; gap: 4px; position: sticky; top: 0; height: 100vh; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; border-bottom: 1px solid var(--bd); margin-bottom: 8px; }
+    .brand-logo { width: 34px; height: 34px; border-radius: 9px; display: block; flex-shrink: 0; }
+    .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: var(--r-sm); border: 1px solid transparent; background: transparent; color: var(--tx-2); font-size: 13px; font-weight: 500; cursor: pointer; text-align: left; transition: .12s; }
+    .nav-btn:hover { background: var(--muted); color: var(--tx); }
+    .nav-btn.active { background: var(--elevated); color: var(--tx); border-color: var(--bd); font-weight: 600; }
+    .nav-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--bd); display: flex; flex-direction: column; gap: 8px; }
+    .gh-link { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: var(--r-sm); color: var(--tx-2); text-decoration: none; font-size: 12px; border: 1px solid var(--bd); background: var(--elevated); }
+    .gh-link:hover { color: var(--tx); border-color: var(--bd-strong); }
+
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .header { height: 56px; border-bottom: 1px solid var(--bd); background: var(--surface); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; gap: 10px; position: sticky; top: 0; z-index: 20; }
+    .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .mob-logo { display: none; width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0; }
+    .header-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .content { padding: 24px; max-width: 1080px; width: 100%; margin: 0 auto; }
+
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-lg); padding: 18px; margin-bottom: 16px; min-width: 0; }
+    .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .card-title { font-size: 14px; font-weight: 600; margin: 0; }
+    .card-sub { font-size: 12px; color: var(--tx-2); margin: 3px 0 0; }
+    .kpi-lbl { font-size: 12px; color: var(--tx-2); font-weight: 500; }
+    .kpi-val { font-size: 22px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-top: 6px; }
+    .kpi-sub { font-size: 11px; color: var(--tx-3); margin-top: 4px; }
+
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; border: 1px solid var(--bd); background: var(--elevated); color: var(--tx-2); white-space: nowrap; }
+    .badge.ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+    .badge.warn { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
+    .badge.off { color: var(--err); background: var(--err-bg); border-color: transparent; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: var(--r-sm); border: 1px solid transparent; background: var(--accent); color: var(--accent-fg); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: .12s; }
+    .btn:hover { background: var(--accent-h); }
+    .btn.sec { background: var(--elevated); border-color: var(--bd-strong); color: var(--tx); }
+    .btn.sec:hover { background: var(--muted); }
+    .btn.danger { background: var(--err-bg); color: var(--err); }
+    .btn.danger:hover { background: var(--err); color: #fff; }
+    .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; }
+
+    .input, select, textarea { width: 100%; min-width: 0; padding: 8px 12px; border-radius: var(--r-sm); border: 1px solid var(--bd-strong); background: var(--elevated); color: var(--tx); font-size: 13px; outline: none; font-family: inherit; }
+    .input, select { height: 38px; }
+    .input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(37,99,235,.2); }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; align-items: end; }
+    .field { min-width: 0; }
+    .field label { display: block; font-size: 12px; color: var(--tx-2); margin-bottom: 6px; font-weight: 500; }
+    .inline-grp { display: flex; gap: 8px; align-items: center; min-width: 0; }
+    .inline-grp .input { flex: 1; }
+
+    code, pre { font-family: var(--font-mono); overflow-wrap: anywhere; }
+    code { background: var(--elevated); border: 1px solid var(--bd); padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+    pre { background: var(--elevated); border: 1px solid var(--bd); border-radius: var(--r-md); padding: 14px; font-size: 12px; line-height: 1.55; overflow-x: auto; margin: 12px 0 0; }
+
+    .res-hero { display: flex; align-items: center; gap: 14px; background: var(--elevated); border: 1px solid var(--bd-strong); border-radius: var(--r-md); padding: 14px; margin-top: 12px; min-width: 0; }
+    .res-flag { font-size: 38px; line-height: 1; flex-shrink: 0; }
+
+    .tk-list { display: grid; gap: 10px; }
+    .tk-item { display: grid; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr) auto; gap: 12px; align-items: center; padding: 12px 14px; background: var(--elevated); border: 1px solid var(--bd); border-radius: var(--r-md); min-width: 0; }
+    .tk-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .batch-row { display: grid; grid-template-columns: 44px minmax(0,1.3fr) 64px minmax(0,1fr) minmax(0,.9fr); gap: 10px; align-items: center; padding: 10px 12px; background: var(--elevated); border: 1px solid var(--bd); border-radius: var(--r-sm); font-size: 13px; min-width: 0; }
+
+    .picker-box { background: var(--elevated); border: 1px solid var(--bd); border-radius: var(--r-md); padding: 12px; margin-top: 12px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+    .chip { display: inline-flex; align-items: center; gap: 5px; background: rgba(37,99,235,.16); border: 1px solid rgba(37,99,235,.35); color: var(--tx); padding: 3px 9px; border-radius: 99px; font-size: 12px; cursor: pointer; }
+    .country-grid { max-height: 160px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; }
+    .c-opt { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: var(--r-sm); border: 1px solid var(--bd); background: var(--surface); font-size: 12px; cursor: pointer; text-align: left; color: var(--tx); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .c-opt.sel { border-color: var(--accent); background: rgba(37,99,235,.15); }
+
+    .sw-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--bd); }
+    .sw-row:last-child { border-bottom: none; }
+    input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+
+    .bottom-nav { display: none; position: fixed; bottom: 0; left: 0; right: 0; height: 64px; background: var(--surface); border-top: 1px solid var(--bd); z-index: 30; grid-template-columns: repeat(4, 1fr); padding: 4px 6px env(safe-area-inset-bottom); }
+    .bnav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; background: none; border: none; color: var(--tx-2); font-size: 11px; font-weight: 500; cursor: pointer; border-radius: var(--r-md); padding: 0; }
+    .bnav-btn.active { color: var(--accent); font-weight: 700; }
+    .bnav-btn.active .bnav-pill { background: rgba(37,99,235,.15); }
+    .bnav-pill { padding: 3px 14px; border-radius: 99px; display: grid; place-items: center; }
+    .bnav-btn svg { width: 18px; height: 18px; }
+
+    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .login-card { width: 100%; max-width: 390px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-lg); padding: 28px 24px; text-align: center; }
+    .hidden { display: none !important; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--ok); color: #fff; padding: 10px 16px; border-radius: var(--r-sm); font-weight: 600; font-size: 13px; z-index: 99; box-shadow: 0 10px 25px rgba(0,0,0,.35); }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .mob-logo { display: block; }
+      .bottom-nav { display: grid; }
+      .header { padding: 0 12px; }
+      .content { padding: 14px 12px 84px; }
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .grid-2, .form-grid { grid-template-columns: 1fr; }
+      .tk-item { grid-template-columns: 1fr; gap: 10px; }
+      .tk-actions { display: grid; grid-template-columns: repeat(2, 1fr); }
+      .batch-row { grid-template-columns: 32px minmax(0,1fr) auto; }
+      .btn { min-height: 40px; }
+      .input, select, textarea { font-size: 16px; min-height: 42px; }
+      .toast { bottom: 76px; left: 12px; right: 12px; text-align: center; }
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div id="loginView" class="card hidden" style="max-width:410px;margin:80px auto;text-align:center;">
-      <img class="logo" style="margin:0 auto 14px;width:58px;height:58px;" alt="GeoForge" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
-      <h2 style="margin:0 0 6px;">GeoForge Control Plane</h2>
-      <p style="margin:0 0 18px;color:var(--mu);font-size:13px;">Sign in to manage API tokens, country rules, and edge settings</p>
+  <div id="loginView" class="login-wrap hidden">
+    <div class="login-card">
+      <img class="brand-logo" style="width:56px;height:56px;border-radius:14px;margin:0 auto 14px;" alt="GeoForge" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
+      <h2 style="margin:0 0 6px;font-size:18px;">GeoForge Control Plane</h2>
+      <p style="margin:0 0 18px;color:var(--tx-2);font-size:13px;">Sign in to manage tokens, country filters, and edge settings</p>
       <form id="loginForm" style="display:grid;gap:12px;text-align:left;">
-        <input type="password" id="loginPassword" placeholder="Admin password (default: 0000)" required />
-        <button type="submit">Sign In</button>
-        <div id="loginErr" style="color:#f87171;font-size:13px;word-break:break-word;"></div>
+        <input class="input" type="password" id="loginPassword" placeholder="Admin password (default: 0000)" required />
+        <button class="btn" type="submit">Sign In</button>
+        <div id="loginErr" style="color:var(--err);font-size:13px;overflow-wrap:anywhere;"></div>
       </form>
-    </div>
-
-    <div id="appView" class="hidden">
-      <div class="topbar">
-        <div class="brand">
-          <img class="logo" alt="GeoForge" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
-          <div>
-            <h1 style="margin:0;font-size:20px;">GeoForge Admin</h1>
-            <div style="margin-top:4px;">
-              <span class="badge ok"><span class="dot"></span>Edge Online</span>
-              <span class="badge">IPv4 + IPv6</span>
-              <span class="badge">Standard GeoIP JSON</span>
-            </div>
-          </div>
-        </div>
-        <button class="sec" onclick="logout()">Sign Out</button>
-      </div>
-
-      <div id="defaultPwWarn" class="card hidden" style="border-color:#92400e;background:#78350f33;padding:12px 16px;font-size:13px;">
-        ⚠️ You are still using the default password <code>0000</code>. Set a strong password in <strong>Settings &amp; Security</strong>.
-      </div>
-
-      <div class="tabs">
-        <button class="tab active" onclick="switchTab('overview',this)">📊 Overview &amp; Downloads</button>
-        <button class="tab" onclick="switchTab('playground',this)">🧪 API Playground &amp; Code</button>
-        <button class="tab" onclick="switchTab('tokens',this)">🔑 Apps &amp; Country Access</button>
-        <button class="tab" onclick="switchTab('settings',this)">⚙️ Settings &amp; Security</button>
-      </div>
-
-      <div id="tab-overview">
-        <div class="grid" id="statsGrid"></div>
-        <div class="card" style="margin-top:16px;">
-          <h3 style="margin-top:0;">📡 Live Isolate Telemetry</h3>
-          <div class="grid" id="metricsGrid"></div>
-        </div>
-        <div class="card">
-          <h3 style="margin-top:0;">📦 Edge Database Exports</h3>
-          <div class="row" style="margin-top:10px;">
-            <button class="sec" onclick="downloadDb('db-v4-global.bin')">Download db-v4-global.bin</button>
-            <button class="sec" onclick="downloadDb('db-v6-global.bin')">Download db-v6-global.bin</button>
-            <button class="sec" onclick="downloadDb('countries.json')">Download countries.json</button>
-          </div>
-        </div>
-      </div>
-
-      <div id="tab-playground" class="hidden">
-        <div class="card">
-          <h3 style="margin-top:0;">🔍 Single IP / Domain / URL Lookup</h3>
-          <div class="row">
-            <input id="testIp" placeholder="8.8.8.8, 2001:4860:4860::8888, or https://google.com" oninput="updateSnippets()" />
-            <select id="pgTokenSelect" style="max-width:260px;" onchange="onTokenPick()"></select>
-            <button style="max-width:120px;" onclick="runLiveTest()">Lookup</button>
-          </div>
-          <div id="heroResult" class="res-hero hidden"></div>
-          <pre id="testResult" class="hidden"></pre>
-        </div>
-
-        <div class="card">
-          <h3 style="margin-top:0;">⚡ Bulk IP &amp; Domain Lookup (<code>POST /batch</code>, up to 500 items / ~48 DNS)</h3>
-          <textarea id="batchIps" rows="7" style="min-height:150px;resize:vertical;font-family:ui-monospace,monospace;line-height:1.5;" placeholder="8.8.8.8&#10;1.1.1.1&#10;google.com&#10;2001:4860:4860::8888" oninput="updateBatchCounter()"></textarea>
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">
-            <div style="display:flex;gap:8px;align-items:center;">
-              <button onclick="runBatchTest()">Run Batch Lookup</button>
-              <button class="sec" onclick="$('batchIps').value='';updateBatchCounter();$('batchTable').classList.add('hidden');">Clear</button>
-            </div>
-            <span id="batchMeta" style="font-size:12px;color:var(--mu);">0 / 500 items</span>
-          </div>
-          <div style="overflow-x:auto;"><table id="batchTable" class="hidden" style="word-break:break-word;"><thead><tr><th>Flag</th><th>Query / IP</th><th>Type</th><th>Country</th><th>Continent</th></tr></thead><tbody id="batchBody"></tbody></table></div>
-        </div>
-
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <h3 style="margin:0;">💻 Ready-to-Use Code Snippets</h3>
-            <div style="display:flex;gap:6px;">
-              <button class="sec sm" onclick="setSnippet('curl')">cURL</button>
-              <button class="sec sm" onclick="setSnippet('js')">JavaScript</button>
-              <button class="sec sm" onclick="setSnippet('php')">PHP</button>
-              <button class="sec sm" onclick="setSnippet('py')">Python</button>
-              <button class="sm" onclick="copyText($('snippetCode').textContent,'Snippet copied!')">Copy Code</button>
-            </div>
-          </div>
-          <pre id="snippetCode"></pre>
-        </div>
-      </div>
-
-      <div id="tab-tokens" class="hidden">
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h3 id="tkFormTitle" style="margin:0;">➕ Create App API Token</h3>
-            <button id="tkCancelEdit" class="sec sm hidden" onclick="resetTokenForm()">Cancel Edit</button>
-          </div>
-          <form id="createTokenForm" style="margin-top:12px;">
-            <div class="row">
-              <input id="tkName" placeholder="App name (e.g. Mobile App)" required />
-              <select id="tkAccessMode" style="max-width:220px;" onchange="togglePickerBox()">
-                <option value="all">All Countries (Unrestricted)</option>
-                <option value="selected">Selected Countries Only</option>
-              </select>
-              <select id="tkExpires" style="max-width:150px;">
-                <option value="0">Never Expires</option>
-                <option value="7">7 Days</option>
-                <option value="30">30 Days</option>
-                <option value="90">90 Days</option>
-              </select>
-              <input id="tkNote" placeholder="Note (optional)" />
-              <button type="submit" id="tkSubmitBtn" style="max-width:140px;">Create Token</button>
-            </div>
-
-            <div id="countryPickerBox" class="picker-box hidden">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <strong style="font-size:12px;">Select Allowed Countries (<span id="selCount">0</span> selected):</strong>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="sec sm" onclick="quickAdd('IR')">+ IR</button>
-                  <button type="button" class="sec sm" onclick="quickAdd('US')">+ US</button>
-                  <button type="button" class="sec sm" onclick="quickAdd('DE')">+ DE</button>
-                  <button type="button" class="sec sm" onclick="quickAdd('TR')">+ TR</button>
-                  <button type="button" class="sec sm" onclick="quickAdd('AE')">+ AE</button>
-                  <button type="button" class="danger sm" onclick="clearCountries()">Clear</button>
-                </div>
-              </div>
-              <div id="selectedChips" class="chips"></div>
-              <input id="countrySearch" placeholder="Search country name or ISO code (e.g. Iran or IR)..." oninput="renderCountryGrid()" />
-              <div id="countryGrid" class="country-grid"></div>
-            </div>
-          </form>
-        </div>
-
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <h3 style="margin:0;">📋 Registered Apps</h3>
-            <input id="tkSearch" placeholder="Search apps, notes, or countries..." style="max-width:260px;" oninput="renderTokens()" />
-          </div>
-          <div style="overflow-x:auto;">
-            <table>
-              <thead><tr><th>App</th><th>Country Access</th><th>Status / Expiry</th><th>Token &amp; Endpoint</th><th>Actions</th></tr></thead>
-              <tbody id="tokensTbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div id="tab-settings" class="hidden">
-        <div class="card">
-          <h3 style="margin-top:0;">⚙️ Security &amp; Edge Configuration</h3>
-          <div class="sw-row"><div><strong>Require API Token</strong><div style="color:var(--mu);font-size:12px;">Reject unauthenticated public API requests with 401.</div></div><input type="checkbox" id="setRequireAuth" /></div>
-          <div class="sw-row"><div><strong>Enable IPv6 Lookup</strong><div style="color:var(--mu);font-size:12px;">Allow queries for IPv6 addresses.</div></div><input type="checkbox" id="setAllowIpv6" /></div>
-          <div class="sw-row"><div><strong>Domain / URL Extraction (DoH)</strong><div style="color:var(--mu);font-size:12px;">Extract hostname from domain or URL and resolve via DoH.</div></div><input type="checkbox" id="setAllowDomain" /></div>
-
-          <div class="row" style="margin-top:14px;">
-            <div>
-              <label style="display:block;margin-bottom:6px;font-size:12px;color:var(--mu);">Admin Panel Path (e.g. /secret-cp)</label>
-              <div class="inline-grp">
-                <input id="setAdminPath" placeholder="/admin" />
-                <button type="button" class="sec" onclick="genAdminPath()">Generate</button>
-              </div>
-            </div>
-            <div>
-              <label style="display:block;margin-bottom:6px;font-size:12px;color:var(--mu);">Edge Cache TTL (seconds, 0-86400)</label>
-              <input type="number" id="setCacheTtl" min="0" max="86400" />
-            </div>
-          </div>
-
-          <div style="margin-top:14px;">
-            <label style="display:block;margin-bottom:6px;font-size:12px;color:var(--mu);">New Admin Password (min 6 chars, leave blank to keep current)</label>
-            <div class="inline-grp">
-              <input type="password" id="setNewPassword" placeholder="Enter or generate strong password..." />
-              <button type="button" class="sec" onclick="genAdminPassword()">Generate</button>
-            </div>
-          </div>
-          <button style="margin-top:16px;" onclick="saveSettings()">Save Settings</button>
-        </div>
-      </div>
     </div>
   </div>
 
-  <footer class="footer">
-    <a href="https://github.com/NetForgeDev/GeoForge" target="_blank" rel="noopener noreferrer">
-      <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
-      <span><strong>NetForgeDev / GeoForge</strong> · Edge GeoIP Engine</span>
-    </a>
-  </footer>
+  <div id="appView" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo" alt="GeoForge" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
+        <div>
+          <div style="font-weight:700;font-size:14px;">GeoForge</div>
+          <div style="font-size:11px;color:var(--tx-3);">Edge Control Plane</div>
+        </div>
+      </div>
+      <button class="nav-btn active" onclick="go('overview')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Overview</button>
+      <button class="nav-btn" onclick="go('playground')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>API Playground</button>
+      <button class="nav-btn" onclick="go('tokens')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>Apps &amp; Tokens</button>
+      <button class="nav-btn" onclick="go('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4M4.2 4.2l2.8 2.8m10 10l2.8 2.8M1 12h4m14 0h4M4.2 19.8l2.8-2.8m10-10l2.8-2.8"/></svg>Settings</button>
+      <div class="side-foot">
+        <a class="gh-link" href="https://github.com/NetForgeDev/GeoForge" target="_blank" rel="noopener noreferrer">
+          <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.78 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.58.23 2.75.11 3.04.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
+          <span>NetForgeDev / GeoForge</span>
+        </a>
+        <button class="btn sec sm" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="header">
+        <div class="header-left">
+          <img class="mob-logo" alt="GeoForge" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='15%25' r='85%25'%3E%3Cstop offset='0%25' stop-color='%231e3a8a'/%3E%3Cstop offset='65%25' stop-color='%230b1120'/%3E%3Cstop offset='100%25' stop-color='%23050811'/%3E%3C/radialGradient%3E%3ClinearGradient id='a' x1='20%25' y1='0%25' x2='80%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='4' y='4' width='120' height='120' rx='28' fill='url(%23g)' stroke='%231e293b' stroke-width='2'/%3E%3Ccircle cx='64' cy='64' r='42' fill='none' stroke='%233b82f6' stroke-opacity='.5' stroke-width='2'/%3E%3Cpath d='M64 31C49.64 31 38 42.64 38 57C38 75.5 64 98 64 98C64 98 90 75.5 90 57C90 42.64 78.36 31 64 31Z' fill='url(%23a)'/%3E%3Ccircle cx='64' cy='56' r='10' fill='%23070b14'/%3E%3Ccircle cx='64' cy='56' r='4.5' fill='%23e0f2fe'/%3E%3Ccircle cx='96' cy='36' r='5' fill='%2310b981'/%3E%3C/svg%3E" />
+          <span class="header-title" id="pageTitle">Overview</span>
+          <span class="badge ok">● Edge Live</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn sec sm" id="themeBtn" onclick="toggleTheme()">☀️ Light</button>
+          <button class="btn sec sm mob-logo" style="width:auto;height:30px;padding:0 10px;" onclick="logout()">Out</button>
+        </div>
+      </header>
+
+      <div class="content">
+        <div id="defaultPwWarn" class="card hidden" style="border-color:var(--warn);background:var(--warn-bg);padding:12px 16px;font-size:13px;">
+          ⚠️ You are still using the default password <code>0000</code>. Change it under <strong>Settings</strong>.
+        </div>
+
+        <section id="sec-overview">
+          <div class="grid-4" id="statsGrid"></div>
+          <div class="card">
+            <div class="card-hd"><div><h3 class="card-title">Live Isolate Telemetry</h3><p class="card-sub">Zero-KV-write in-memory request counters for this edge node</p></div></div>
+            <div class="grid-4" id="metricsGrid" style="margin-bottom:0;"></div>
+          </div>
+          <div class="card">
+            <div class="card-hd"><div><h3 class="card-title">Edge Database Exports</h3><p class="card-sub">Download bundled binary databases directly from Worker RAM</p></div></div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <button class="btn sec" onclick="downloadDb('db-v4-global.bin')">db-v4-global.bin</button>
+              <button class="btn sec" onclick="downloadDb('db-v6-global.bin')">db-v6-global.bin</button>
+              <button class="btn sec" onclick="downloadDb('countries.json')">countries.json</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="sec-playground" class="hidden">
+          <div class="card">
+            <div class="card-hd"><div><h3 class="card-title">Single IP / Domain / URL Lookup</h3><p class="card-sub">Leave blank to query your own IP, or enter IPv4, IPv6, hostname, or URL</p></div></div>
+            <div class="form-grid">
+              <div class="field"><label>Target IP or Host</label><input class="input" id="testIp" placeholder="8.8.8.8, 2001:4860:4860::8888, or https://google.com" oninput="updateSnippets()" /></div>
+              <div class="field"><label>Auth / Token Mode</label><select id="pgTokenSelect" onchange="onTokenPick()"></select></div>
+              <button class="btn" onclick="runLiveTest()">Run Lookup</button>
+            </div>
+            <div id="heroResult" class="res-hero hidden"></div>
+            <pre id="testResult" class="hidden"></pre>
+          </div>
+
+          <div class="card">
+            <div class="card-hd"><div><h3 class="card-title">Bulk Lookup (<code>POST /batch</code>)</h3><p class="card-sub">Up to 500 IPs or ~48 unique domains per request</p></div></div>
+            <textarea id="batchIps" rows="6" style="min-height:140px;resize:vertical;font-family:var(--font-mono);line-height:1.5;" placeholder="8.8.8.8&#10;1.1.1.1&#10;google.com&#10;2001:4860:4860::8888" oninput="updateBatchCounter()"></textarea>
+            <div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn" onclick="runBatchTest()">Run Batch Lookup</button>
+                <button class="btn sec" onclick="$('batchIps').value='';updateBatchCounter();$('batchResults').innerHTML='';$('batchResults').classList.add('hidden');">Clear</button>
+              </div>
+              <span id="batchMeta" style="font-size:12px;color:var(--tx-2);">0 / 500 items</span>
+            </div>
+            <div id="batchResults" class="tk-list hidden" style="margin-top:14px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <div><h3 class="card-title">Code Snippets</h3><p class="card-sub">Default token-in-path format (<code>/tk_.../ip</code>)</p></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn sec sm" onclick="setSnippet('curl')">cURL</button>
+                <button class="btn sec sm" onclick="setSnippet('js')">JavaScript</button>
+                <button class="btn sec sm" onclick="setSnippet('php')">PHP</button>
+                <button class="btn sec sm" onclick="setSnippet('py')">Python</button>
+                <button class="btn sm" onclick="copyText($('snippetCode').textContent,'Snippet copied!')">Copy</button>
+              </div>
+            </div>
+            <pre id="snippetCode"></pre>
+          </div>
+        </section>
+
+        <section id="sec-tokens" class="hidden">
+          <div class="card">
+            <div class="card-hd">
+              <div><h3 class="card-title" id="tkFormTitle">Create App API Token</h3><p class="card-sub">Restrict tokens to specific countries directly on the global database</p></div>
+              <button id="tkCancelEdit" class="btn sec sm hidden" onclick="resetTokenForm()">Cancel Edit</button>
+            </div>
+            <form id="createTokenForm">
+              <div class="form-grid">
+                <div class="field"><label>App Name</label><input class="input" id="tkName" placeholder="e.g. Mobile App" required /></div>
+                <div class="field"><label>Country Access</label><select id="tkAccessMode" onchange="togglePickerBox()"><option value="all">All Countries</option><option value="selected">Selected Countries Only</option></select></div>
+                <div class="field"><label>Expiration</label><select id="tkExpires"><option value="0">Never Expires</option><option value="7">7 Days</option><option value="30">30 Days</option><option value="90">90 Days</option></select></div>
+                <div class="field"><label>Note (optional)</label><input class="input" id="tkNote" placeholder="Short description" /></div>
+                <button class="btn" type="submit" id="tkSubmitBtn">Create Token</button>
+              </div>
+              <div id="countryPickerBox" class="picker-box hidden">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:12px;">Allowed Countries (<span id="selCount">0</span> selected)</strong>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn sec sm" onclick="quickAdd('IR')">+ IR</button>
+                    <button type="button" class="btn sec sm" onclick="quickAdd('US')">+ US</button>
+                    <button type="button" class="btn sec sm" onclick="quickAdd('DE')">+ DE</button>
+                    <button type="button" class="btn sec sm" onclick="quickAdd('TR')">+ TR</button>
+                    <button type="button" class="btn sec sm" onclick="quickAdd('AE')">+ AE</button>
+                    <button type="button" class="btn danger sm" onclick="clearCountries()">Clear</button>
+                  </div>
+                </div>
+                <div id="selectedChips" class="chips"></div>
+                <input class="input" id="countrySearch" placeholder="Search country name or ISO (e.g. Iran or IR)..." oninput="renderCountryGrid()" />
+                <div id="countryGrid" class="country-grid"></div>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <div><h3 class="card-title">Registered Apps</h3><p class="card-sub">Manage keys, endpoints, and country filters</p></div>
+              <input class="input" id="tkSearch" style="max-width:240px;" placeholder="Search apps or countries..." oninput="renderTokens()" />
+            </div>
+            <div id="tokensList" class="tk-list"></div>
+          </div>
+        </section>
+
+        <section id="sec-settings" class="hidden">
+          <div class="card">
+            <div class="card-hd"><div><h3 class="card-title">Security &amp; Edge Settings</h3><p class="card-sub">Changes take effect immediately across the edge</p></div></div>
+            <div class="sw-row"><div><strong style="font-size:13px;">Require API Token</strong><div style="font-size:12px;color:var(--tx-2);">Reject unauthenticated public API requests with 401.</div></div><input type="checkbox" id="setRequireAuth" /></div>
+            <div class="sw-row"><div><strong style="font-size:13px;">Enable IPv6 Lookup</strong><div style="font-size:12px;color:var(--tx-2);">Allow geolocation queries for IPv6 addresses.</div></div><input type="checkbox" id="setAllowIpv6" /></div>
+            <div class="sw-row"><div><strong style="font-size:13px;">Domain / URL Extraction (DoH)</strong><div style="font-size:12px;color:var(--tx-2);">Extract hostnames from domains or URLs and resolve via DoH.</div></div><input type="checkbox" id="setAllowDomain" /></div>
+            <div class="grid-2" style="margin-top:14px;">
+              <div class="field"><label>Admin Panel Path</label><div class="inline-grp"><input class="input" id="setAdminPath" placeholder="/admin" /><button type="button" class="btn sec" onclick="genAdminPath()">Generate</button></div></div>
+              <div class="field"><label>Edge Cache TTL (seconds, 0-86400)</label><input class="input" type="number" id="setCacheTtl" min="0" max="86400" /></div>
+            </div>
+            <div class="field" style="margin-top:14px;">
+              <label>New Admin Password (min 6 chars, leave blank to keep current)</label>
+              <div class="inline-grp"><input class="input" type="password" id="setNewPassword" placeholder="Enter or generate strong password..." /><button type="button" class="btn sec" onclick="genAdminPassword()">Generate</button></div>
+            </div>
+            <button class="btn" style="margin-top:16px;" onclick="saveSettings()">Save Settings</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <nav class="bottom-nav">
+      <button class="bnav-btn active" onclick="go('overview')"><div class="bnav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg></div>Overview</button>
+      <button class="bnav-btn" onclick="go('playground')"><div class="bnav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div>API Test</button>
+      <button class="bnav-btn" onclick="go('tokens')"><div class="bnav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777z"/></svg></div>Tokens</button>
+      <button class="bnav-btn" onclick="go('settings')"><div class="bnav-pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v4m0 14v4M4.2 4.2l2.8 2.8m10 10l2.8 2.8M1 12h4m14 0h4M4.2 19.8l2.8-2.8m10-10l2.8-2.8"/></svg></div>Settings</button>
+    </nav>
+  </div>
 
   <div id="toast" class="toast hidden"></div>
   <script>
@@ -263,17 +314,25 @@
     const selectedCountries = new Set();
     const $ = (id) => document.getElementById(id);
     const ADMIN_BASE = location.pathname.replace(/\/+$/, "") || "/admin";
+    const TITLES = { overview: "Overview", playground: "API Playground", tokens: "Apps & Country Access", settings: "Settings & Security" };
     const downloadDb = (f) => { location.href = `${ADMIN_BASE}/api/download/${f}`; };
     const copyText = (t, m) => { navigator.clipboard.writeText(t); notify(m || "Copied!"); };
     const notify = (m) => { $("toast").textContent = m; $("toast").classList.remove("hidden"); setTimeout(() => $("toast").classList.add("hidden"), 2500); };
     const isoFlag = (iso) => (!iso || iso.length !== 2) ? "🌐" : String.fromCodePoint(127397 + iso.charCodeAt(0), 127397 + iso.charCodeAt(1));
     const randStr = (len, chars) => Array.from(crypto.getRandomValues(new Uint8Array(len)), (b) => chars[b % chars.length]).join("");
 
-    function switchTab(n, btn) {
-      ["overview","playground","tokens","settings"].forEach((t) => $("tab-"+t).classList.add("hidden"));
-      $("tab-"+n).classList.remove("hidden");
-      document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
-      if (btn) btn.classList.add("active");
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      $("themeBtn").textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
+      localStorage.setItem("geoforge_theme", theme);
+    }
+    function toggleTheme() { applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); }
+    applyTheme(localStorage.getItem("geoforge_theme") || "dark");
+
+    function go(tab) {
+      ["overview","playground","tokens","settings"].forEach((t) => $("sec-" + t).classList.toggle("hidden", t !== tab));
+      document.querySelectorAll(".nav-btn, .bnav-btn").forEach((b) => b.classList.toggle("active", b.getAttribute("onclick").includes(`'${tab}'`)));
+      $("pageTitle").textContent = TITLES[tab];
     }
 
     async function loadState() {
@@ -288,11 +347,11 @@
     }
 
     function addStat(grid, title, val, sub) {
-      const d = document.createElement("div"); d.className = "stat";
-      const l = document.createElement("div"); l.className = "lbl"; l.textContent = title;
-      const n = document.createElement("div"); n.className = "num"; n.textContent = val;
+      const d = document.createElement("div"); d.className = "card"; d.style.marginBottom = "0";
+      const l = document.createElement("div"); l.className = "kpi-lbl"; l.textContent = title;
+      const n = document.createElement("div"); n.className = "kpi-val"; n.textContent = val;
       d.append(l, n);
-      if (sub) { const s = document.createElement("div"); s.className = "sub"; s.textContent = sub; d.appendChild(s); }
+      if (sub) { const s = document.createElement("div"); s.className = "kpi-sub"; s.textContent = sub; d.appendChild(s); }
       grid.appendChild(d);
     }
 
@@ -306,7 +365,8 @@
 
       $("metricsGrid").innerHTML = "";
       addStat($("metricsGrid"), "Total Lookups", metrics.total.toLocaleString(), `Since ${metrics.startedAt.slice(0,16).replace("T"," ")} UTC`);
-      addStat($("metricsGrid"), "IPv4 / IPv6 Split", `${metrics.v4} / ${metrics.v6}`, "Current edge isolate");
+      addStat($("metricsGrid"), "IPv4 Lookups", metrics.v4.toLocaleString(), "Current isolate");
+      addStat($("metricsGrid"), "IPv6 Lookups", metrics.v6.toLocaleString(), "Current isolate");
       addStat($("metricsGrid"), "Blocked Requests", metrics.blocked.toLocaleString(), "Auth or country rules");
 
       $("setRequireAuth").checked = settings.requireAuth; $("setAllowIpv6").checked = settings.allowIpv6; $("setAllowDomain").checked = settings.allowDomainLookup;
@@ -314,7 +374,7 @@
       $("defaultPwWarn").classList.toggle("hidden", settings.hasCustomPassword);
 
       const sel = $("pgTokenSelect"); sel.innerHTML = "";
-      [["__admin__", "Admin Session (Bypass Token Auth)"], ["", "No Token (Public Request)"]].forEach(([v, txt]) => {
+      [["__admin__", "Admin Session (Bypass Auth)"], ["", "No Token (Public Request)"]].forEach(([v, txt]) => {
         const o = document.createElement("option"); o.value = v; o.textContent = txt; sel.appendChild(o);
       });
       tokens.filter((t) => t.active).forEach((t) => {
@@ -324,7 +384,6 @@
       });
       sel.value = [...sel.options].some((o) => o.value === activeToken) ? activeToken : "__admin__";
       activeToken = sel.value;
-
       renderCountryGrid(); renderTokens(); updateSnippets();
     }
 
@@ -354,7 +413,7 @@
 
     function editToken(tk) {
       editingTokenId = tk.id;
-      $("tkFormTitle").textContent = `✏️ Edit Token: ${tk.name}`;
+      $("tkFormTitle").textContent = `Edit Token: ${tk.name}`;
       $("tkSubmitBtn").textContent = "Save Changes";
       $("tkCancelEdit").classList.remove("hidden");
       $("tkName").value = tk.name; $("tkNote").value = tk.note || "";
@@ -368,7 +427,7 @@
 
     function resetTokenForm() {
       editingTokenId = null;
-      $("tkFormTitle").textContent = "➕ Create App API Token";
+      $("tkFormTitle").textContent = "Create App API Token";
       $("tkSubmitBtn").textContent = "Create Token";
       $("tkCancelEdit").classList.add("hidden");
       $("createTokenForm").reset(); selectedCountries.clear(); togglePickerBox(); renderCountryGrid();
@@ -376,38 +435,41 @@
 
     function renderTokens() {
       const q = ($("tkSearch").value || "").trim().toLowerCase();
-      const tb = $("tokensTbody"); tb.innerHTML = "";
+      const wrap = $("tokensList"); wrap.innerHTML = "";
       stateData.tokens.filter((t) => !q || t.name.toLowerCase().includes(q) || (t.note || "").toLowerCase().includes(q) || (t.allowedCountries || []).join(",").toLowerCase().includes(q)).forEach((tk) => {
-        const tr = document.createElement("tr");
-        const tdN = document.createElement("td"); const st = document.createElement("strong"); st.textContent = tk.name; tdN.appendChild(st);
-        if (tk.note) { const sm = document.createElement("div"); sm.style.cssText = "color:var(--mu);font-size:11px;"; sm.textContent = tk.note; tdN.appendChild(sm); }
+        const card = document.createElement("div"); card.className = "tk-item";
+        const col1 = document.createElement("div");
+        const st = document.createElement("strong"); st.textContent = tk.name; col1.appendChild(st);
+        if (tk.note) { const sm = document.createElement("div"); sm.style.cssText = "color:var(--tx-2);font-size:12px;"; sm.textContent = tk.note; col1.appendChild(sm); }
+        const cd = document.createElement("div"); cd.style.marginTop = "4px";
+        const codeEl = document.createElement("code"); codeEl.textContent = tk.id; cd.appendChild(codeEl); col1.appendChild(cd);
 
-        const tdS = document.createElement("td");
+        const col2 = document.createElement("div"); col2.style.cssText = "display:flex;gap:4px;flex-wrap:wrap;";
         const list = Array.isArray(tk.allowedCountries) && tk.allowedCountries.length ? tk.allowedCountries : (tk.scope === "iran" ? ["IR"] : []);
         if (list.length) {
-          list.slice(0, 5).forEach((c) => { const b = document.createElement("span"); b.className = "badge warn"; b.style.marginRight = "4px"; b.textContent = `${isoFlag(c)} ${c}`; tdS.appendChild(b); });
-          if (list.length > 5) { const m = document.createElement("span"); m.className = "badge"; m.textContent = `+${list.length - 5}`; tdS.appendChild(m); }
-        } else { const b = document.createElement("span"); b.className = "badge ok"; b.textContent = "All Countries"; tdS.appendChild(b); }
+          list.slice(0, 5).forEach((c) => { const b = document.createElement("span"); b.className = "badge warn"; b.textContent = `${isoFlag(c)} ${c}`; col2.appendChild(b); });
+          if (list.length > 5) { const m = document.createElement("span"); m.className = "badge"; m.textContent = `+${list.length - 5}`; col2.appendChild(m); }
+        } else { const b = document.createElement("span"); b.className = "badge ok"; b.textContent = "All Countries"; col2.appendChild(b); }
 
-        const tdA = document.createElement("td"); const bg = document.createElement("span");
+        const col3 = document.createElement("div");
         const expired = tk.expiresAt && Date.parse(tk.expiresAt) < Date.now();
-        bg.className = `badge ${!tk.active || expired ? "off" : "ok"}`;
-        bg.textContent = expired ? "Expired" : (tk.active ? "Active" : "Paused"); tdA.appendChild(bg);
-        if (tk.expiresAt) { const ex = document.createElement("div"); ex.style.cssText = "color:var(--mu);font-size:11px;margin-top:3px;"; ex.textContent = `Exp: ${tk.expiresAt.slice(0,10)}`; tdA.appendChild(ex); }
+        const bg = document.createElement("span"); bg.className = `badge ${!tk.active || expired ? "off" : "ok"}`;
+        bg.textContent = expired ? "Expired" : (tk.active ? "Active" : "Paused"); col3.appendChild(bg);
+        if (tk.expiresAt) { const ex = document.createElement("div"); ex.style.cssText = "color:var(--tx-3);font-size:11px;margin-top:4px;"; ex.textContent = `Exp: ${tk.expiresAt.slice(0,10)}`; col3.appendChild(ex); }
 
-        const tdL = document.createElement("td"); const cd = document.createElement("code"); cd.textContent = tk.id.slice(0,12)+"...";
+        const col4 = document.createElement("div"); col4.className = "tk-actions";
         const apiUrl = `${location.origin}/${tk.id}/8.8.8.8`;
-        const b1 = document.createElement("button"); b1.className = "sec sm"; b1.style.margin = "0 4px"; b1.textContent = "Copy"; b1.onclick = () => copyText(tk.id,"Token copied!");
-        const b2 = document.createElement("button"); b2.className = "sec sm"; b2.style.marginRight = "4px"; b2.textContent = "URL"; b2.onclick = () => copyText(apiUrl,"API URL copied!");
-        const b3 = document.createElement("button"); b3.className = "sm"; b3.textContent = "Test"; b3.onclick = () => { activeToken = tk.id; $("pgTokenSelect").value = tk.id; updateSnippets(); switchTab("playground", document.querySelectorAll(".tab")[1]); runLiveTest(); };
-        tdL.append(cd, b1, b2, b3);
-
-        const tdO = document.createElement("td");
-        const be = document.createElement("button"); be.className = "sec sm"; be.style.marginRight = "4px"; be.textContent = "Edit"; be.onclick = () => editToken(tk);
-        const br = document.createElement("button"); br.className = "sec sm"; br.style.marginRight = "4px"; br.textContent = "Regenerate"; br.onclick = () => regenTk(tk.id);
-        const bt = document.createElement("button"); bt.className = "sec sm"; bt.style.marginRight = "4px"; bt.textContent = tk.active ? "Pause" : "Enable"; bt.onclick = () => toggleTk(tk.id);
-        const bd = document.createElement("button"); bd.className = "danger sm"; bd.textContent = "Delete"; bd.onclick = () => delTk(tk.id);
-        tdO.append(be, br, bt, bd); tr.append(tdN, tdS, tdA, tdL, tdO); tb.appendChild(tr);
+        const mkBtn = (txt, cls, fn) => { const b = document.createElement("button"); b.className = `btn ${cls} sm`; b.textContent = txt; b.onclick = fn; return b; };
+        col4.append(
+          mkBtn("Copy", "sec", () => copyText(tk.id, "Token copied!")),
+          mkBtn("URL", "sec", () => copyText(apiUrl, "API URL copied!")),
+          mkBtn("Test", "", () => { activeToken = tk.id; $("pgTokenSelect").value = tk.id; updateSnippets(); go("playground"); runLiveTest(); }),
+          mkBtn("Edit", "sec", () => editToken(tk)),
+          mkBtn("Regen", "sec", () => regenTk(tk.id)),
+          mkBtn(tk.active ? "Pause" : "Enable", "sec", () => toggleTk(tk.id)),
+          mkBtn("Delete", "danger", () => delTk(tk.id))
+        );
+        card.append(col1, col2, col3, col4); wrap.appendChild(card);
       });
     }
 
@@ -432,48 +494,47 @@
       const selVal = $("pgTokenSelect").value;
       const qs = new URLSearchParams();
       if (ip) qs.set("ip", ip);
-      let endpoint = "/";
-      if (selVal === "__admin__") {
-        endpoint = `${ADMIN_BASE}/api/lookup`;
-      } else if (selVal) {
-        qs.set("token", selVal);
-      }
-      const r = await fetch(`${endpoint}?${qs}`);
+      let url = selVal === "__admin__" ? `${ADMIN_BASE}/api/lookup${qs.toString() ? "?" + qs : ""}` : (selVal ? `/${encodeURIComponent(selVal)}/${ip ? encodeURIComponent(ip) : ""}` : `/${qs.toString() ? "?" + qs : ""}`);
+      const r = await fetch(url);
       const d = await r.json();
       $("testResult").textContent = JSON.stringify(d, null, 2); $("testResult").classList.remove("hidden");
       const hero = $("heroResult"); hero.innerHTML = "";
       if (d.success) {
         const fl = document.createElement("div"); fl.className = "res-flag"; fl.textContent = d.flag || "🌐";
-        const info = document.createElement("div");
-        const h = document.createElement("div"); h.style.cssText = "font-size:17px;font-weight:700;";
+        const info = document.createElement("div"); info.style.minWidth = "0";
+        const h = document.createElement("div"); h.style.cssText = "font-size:16px;font-weight:700;";
         h.textContent = `${d.country || "Unknown"} (${d.country_code || "--"})`;
-        const sub = document.createElement("div"); sub.style.cssText = "color:var(--mu);font-size:12px;margin-top:3px;";
+        const sub = document.createElement("div"); sub.style.cssText = "color:var(--tx-2);font-size:12px;margin-top:3px;overflow-wrap:anywhere;";
         sub.textContent = `IP: ${d.ip} · ${d.type} · Continent: ${d.continent || "N/A"} (${d.continent_code || "--"})`;
         info.append(h, sub); hero.append(fl, info); hero.classList.remove("hidden");
       } else { hero.classList.add("hidden"); }
       updateSnippets();
     }
 
+    function updateBatchCounter() {
+      const items = $("batchIps").value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+      $("batchMeta").textContent = `${Math.min(items.length, 500)} / 500 items${items.length > 500 ? " (truncated)" : ""}`;
+    }
+
     async function runBatchTest() {
-      const ips = $("batchIps").value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).slice(0, 50);
+      const ips = $("batchIps").value.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).slice(0, 500);
       if (!ips.length) return notify("Enter at least one IP or domain");
       const selVal = $("pgTokenSelect").value;
       const headers = { "Content-Type": "application/json" };
-      let endpoint = "/batch";
-      if (selVal === "__admin__") endpoint = `${ADMIN_BASE}/api/batch`;
-      else if (selVal) headers["X-API-Key"] = selVal;
+      const endpoint = selVal === "__admin__" ? `${ADMIN_BASE}/api/batch` : (selVal ? `/${encodeURIComponent(selVal)}/batch` : "/batch");
       const r = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify({ ips }) });
       const data = await r.json();
       if (!r.ok) return alert(data.message || "Batch failed");
-      const tb = $("batchBody"); tb.innerHTML = "";
+      if (data.summary) $("batchMeta").textContent = `Done: ${data.summary.ips} IPs · ${data.summary.uniqueDomains} unique domains · ${data.summary.skippedDomains} skipped`;
+      const box = $("batchResults"); box.innerHTML = "";
       (data.results || []).forEach((row) => {
-        const tr = document.createElement("tr");
+        const item = document.createElement("div"); item.className = "batch-row";
         [row.flag || "🌐", row.ip ? `${row.query}${row.query !== row.ip ? " → " + row.ip : ""}` : (row.query || "-"), row.type || "-", row.country || row.message || "-", row.continent || "-"].forEach((val) => {
-          const td = document.createElement("td"); td.textContent = val; tr.appendChild(td);
+          const d = document.createElement("div"); d.style.overflowWrap = "anywhere"; d.textContent = val; item.appendChild(d);
         });
-        tb.appendChild(tr);
+        box.appendChild(item);
       });
-      $("batchTable").classList.remove("hidden");
+      box.classList.remove("hidden");
     }
 
     function genAdminPath() { $("setAdminPath").value = `/cp-${randStr(8, "abcdefghjkmnpqrstuvwxyz23456789")}`; notify("Random panel path generated!"); }
@@ -495,13 +556,7 @@
       e.preventDefault();
       const allowedCountries = $("tkAccessMode").value === "selected" ? [...selectedCountries] : [];
       if ($("tkAccessMode").value === "selected" && !allowedCountries.length) return alert("Select at least one country or switch to All Countries.");
-      const payload = {
-        ...(editingTokenId ? { action: "update", id: editingTokenId } : {}),
-        name: $("tkName").value,
-        allowedCountries,
-        expiresDays: $("tkExpires").value,
-        note: $("tkNote").value,
-      };
+      const payload = { ...(editingTokenId ? { action: "update", id: editingTokenId } : {}), name: $("tkName").value, allowedCountries, expiresDays: $("tkExpires").value, note: $("tkNote").value };
       const r = await fetch(`${ADMIN_BASE}/api/tokens`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
       if (r.ok) { notify(editingTokenId ? "Token updated!" : "Token created!"); resetTokenForm(); loadState(); }
     };
