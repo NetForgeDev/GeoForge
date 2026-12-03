@@ -26,7 +26,7 @@
 - **Built-in Control Plane (`/admin`):** Dark glassmorphic dashboard with live edge telemetry, single & bulk playground (`POST /batch` up to 500 IPs / ~48 unique domains), and ready-to-use cURL/JS/PHP/Python snippets.
 - **Per-App Token & Country Rules:** Create, edit, pause, expire, or regenerate API keys with visual country allowlists (e.g., restrict a token to `IR` or `IR,DE,TR` directly on the global DB).
 - **Dynamic Security Settings:** Random generators for custom admin URL paths (`/cp-xxxx`) and strong admin passwords, configurable edge cache TTL, and optional public/auth mode.
-- **Automated Weekly Pipeline:** GitHub Actions downloads fresh GeoLite2 CSVs every Monday, builds optimized `.bin` files, publishes dated GitHub Releases (including an Iran-only 32-byte `.bin` for PHP), and deploys to Cloudflare Workers.
+- **Automated Weekly Pipeline:** GitHub Actions downloads fresh GeoLite2 CSVs every Monday, builds optimized `.bin` files, publishes dated GitHub Releases, and deploys to Cloudflare Workers.
 
 ---
 
@@ -134,12 +134,12 @@ curl -X POST -H "X-API-Key: tk_your_token" -H "Content-Type: application/json" \
 
 ---
 
-## 🐘 Iran-Only PHP Binary (GitHub Releases)
+## 📦 Drop-in Client Libraries (`sdk/`)
 
-Each build also outputs a lightweight 32-byte-record `!IB2s25s` binary containing only Iran (`IR`) IPv4 CIDRs for standalone PHP hosting:
-```text
-https://github.com/NetForgeDev/GeoForge/releases/latest/download/db-v4-iran.bin
-```
+Ready-to-use, zero-dependency libraries are included in `sdk/` for **PHP** (`sdk/php/GeoForge.php`), **Python** (`sdk/python/geoforge.py`), and **JavaScript** (`sdk/js/geoforge.js`):
+
+- **API Mode:** Connects to your GeoForge Cloudflare Worker (`lookup`, `lookupBatch`, `isCountry`, `allowOnly`, `isBlocked` — returns `false` if a country does not match or is restricted).
+- **Offline Binary Mode (PHP & Python):** Reads `.bin` database files directly from disk with binary search (supports both global `.bin` + `countries.json` and 32-byte `.bin` files).
 
 ---
 

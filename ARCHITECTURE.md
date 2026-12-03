@@ -27,6 +27,7 @@
 - `src/auth.js`: KV helpers (`cacheTtl: 60` for public API reads, `fresh = true` for admin API reads), default admin password fallback `"0000"`, `SHA-256 + salt` password hashing, auto-generated persistent `sessionSecret` in KV, `HMAC-SHA256` session cookies (`Path=/`), and `normalizeAdminPath()`.
 - `src/index.js`: Main router (`/` & `/api` single lookup, `POST /batch` up to 500 items with hostname deduplication and ~48 DNS subrequest budget, dynamic `adminBase` routing, and `/api/*` admin endpoints including `/api/lookup` and `/api/batch` admin bypass).
 - `src/admin.html`: Self-contained dark-glassmorphic SPA (`lang="en"`), zero external CDN deps, SVG data-URI favicon + inline logo, Overview/Telemetry, Playground & Snippets (`cURL`, `JS`, `PHP`, `Python`), Token Manager with visual country picker/editor/regenerator, and Settings with path/password generators.
+- `sdk/`: Zero-dependency drop-in client libraries (`sdk/js/geoforge.js`, `sdk/php/GeoForge.php`, `sdk/python/geoforge.py`) supporting both Worker API mode and offline `.bin` binary lookup mode with country filtering helpers (`isCountry`, `allowOnly`, `isBlocked`).
 - `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC) and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads existing `.bin` assets from latest Release without creating a new Release).
 
 ## 4. KV Schema (`GEOIP_KV`)
