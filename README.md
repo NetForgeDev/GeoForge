@@ -18,6 +18,14 @@
 
 ---
 
+## 📸 Control Plane Preview
+
+<div align="center">
+  <img src="assets/preview.svg" alt="GeoForge Desktop and Mobile Control Plane" width="900" />
+</div>
+
+---
+
 ## ✨ Features
 
 - **Microsecond In-Memory Lookups:** Compact binary databases (`Uint32Array` + `/8` jump table for IPv4, `BigUint64Array` for IPv6) bundled directly into Worker RAM — zero external DB roundtrips.
