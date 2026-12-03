@@ -143,6 +143,18 @@ def load_ipv6(countries, country_map, iso_to_cid):
     raise RuntimeError("All IPv6 sources failed.")
 
 
+def source_label(url):
+    parts = url.split("/")
+    if "raw.githubusercontent.com" in url and len(parts) >= 5:
+        repo = f"{parts[3]}/{parts[4]}"
+        if "sapics/ip-location-db" in repo and len(parts) >= 7:
+            return f"{repo} ({parts[6]})"
+        return repo
+    if "datahub.io" in url and len(parts) >= 5:
+        return f"datahub.io/{parts[3]}/{parts[4]}"
+    return parts[2] if "://" in url else url
+
+
 def build():
     v4_ranges, v4_iran_cidrs, countries, country_map, iso_to_cid, v4_url = load_ipv4()
     v6_ranges, countries, iso_to_cid, v6_url = load_ipv6(countries, country_map, iso_to_cid)
@@ -173,8 +185,8 @@ def build():
 
     meta = {
         "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "v4Source": v4_url.split("/")[2] if "://" in v4_url else v4_url,
-        "v6Source": v6_url.split("/")[2] if "://" in v6_url else v6_url,
+        "v4Source": source_label(v4_url),
+        "v6Source": source_label(v6_url),
         "v4Count": len(v4_merged),
         "v6Count": len(v6_merged),
         "v4IranCount": len(v4_iran_cidrs),
