@@ -96,7 +96,7 @@ When **Require API Token** is enabled, pass your token via:
 ```bash
 curl -H "X-API-Key: tk_your_token" "https://geoforge.<subdomain>.workers.dev/?ip=8.8.8.8"
 ```
-Supports `?ip=8.8.8.8`, `?ip=2001:4860:4860::8888`, `?ip=google.com`, `?ip=https://google.com`, or omit `?ip` to look up the caller's own `CF-Connecting-IP`.
+Supports all flexible input styles: `?ip=8.8.8.8` (or `query`/`q`/`address`/`host`/`domain`), bare query `?8.8.8.8`, path style `GET /8.8.8.8` or `GET /google.com`, `POST /` (JSON, form-data, or plain text), ports/brackets (`8.8.8.8:443`), or empty `GET /` for the caller's `CF-Connecting-IP`.
 
 **Success Response (`200 OK`):**
 ```json

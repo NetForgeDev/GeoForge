@@ -30,9 +30,10 @@ function parseCountries(raw) {
   return [...new Set(arr.map((s) => String(s).trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)))];
 }
 
-async function authorizeApi(request, url, env, settings) {
+async function authorizeApi(request, url, env, settings, bodyToken = "") {
   if (!settings.requireAuth) return { ok: true, allowedCountries: null };
-  const tokenObj = (await getTokens(env))[extractApiToken(request, url)];
+  const rawToken = extractApiToken(request, url) || String(bodyToken || "").trim();
+  const tokenObj = (await getTokens(env))[rawToken];
   if (!tokenObj || !tokenObj.active) {
     metrics.blocked++;
     return { error: json({ success: false, message: "Invalid or missing API token" }, 401) };
@@ -47,14 +48,24 @@ async function authorizeApi(request, url, env, settings) {
   return { ok: true, allowedCountries };
 }
 
+function cleanTarget(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const v6Br = s.match(/^\[([^\]]+)\](?::\d+)?$/);
+  if (v6Br) return v6Br[1].trim();
+  const v4Port = s.match(/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/);
+  return v4Port ? v4Port[1] : s;
+}
+
 async function lookupSingle(rawInput, settings, allowedCountries) {
   const query = String(rawInput || "").trim();
-  let v4Int = ipv4ToUint32(query);
-  let v6Pair = v4Int === null ? ipv6ToPair(query) : null;
-  let resolvedIp = query;
+  const target = cleanTarget(query);
+  let v4Int = ipv4ToUint32(target);
+  let v6Pair = v4Int === null ? ipv6ToPair(target) : null;
+  let resolvedIp = target;
 
   if (v4Int === null && v6Pair === null && settings.allowDomainLookup) {
-    const host = extractHostname(query);
+    const host = extractHostname(target);
     if (host) {
       const resolved = await resolveDomain(host, settings.allowIpv6);
       if (resolved) {
@@ -258,6 +269,63 @@ async function handleAdminApi(request, env, url, isHttps, adminBase) {
   return json({ success: false, message: "Not found" }, 404);
 }
 
+function extractQueryTarget(url, path) {
+  for (const key of ["ip", "query", "q", "address", "host", "domain"]) {
+    const val = url.searchParams.get(key);
+    if (val && val.trim()) return val.trim();
+  }
+  for (const [k, v] of url.searchParams.entries()) {
+    if (v === "" && !["scope", "token", "key"].includes(k)) return k.trim();
+  }
+  if (path !== "/" && path !== "/api" && path !== "/batch") {
+    const stripped = path.startsWith("/api/") ? path.slice(5) : path.slice(1);
+    try { return decodeURIComponent(stripped).trim(); } catch { return stripped.trim(); }
+  }
+  return "";
+}
+
+async function readPostInput(request, forceBatch) {
+  const ct = (request.headers.get("Content-Type") || "").toLowerCase();
+  let raw = "";
+  if (ct.includes("form-data")) {
+    const fd = await request.formData().catch(() => null);
+    if (!fd) return { mode: "single", target: "", token: "" };
+    const token = String(fd.get("token") || fd.get("key") || "");
+    const ipsVal = fd.get("ips");
+    if (ipsVal) return { mode: "batch", ips: String(ipsVal).split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean), token };
+    const target = String(fd.get("ip") || fd.get("query") || fd.get("q") || fd.get("address") || fd.get("host") || fd.get("domain") || "");
+    return { mode: forceBatch ? "batch" : "single", target, ips: target ? [target] : [], token };
+  }
+  if (ct.includes("application/x-www-form-urlencoded")) {
+    const params = new URLSearchParams(await request.text());
+    const token = params.get("token") || params.get("key") || "";
+    const ipsVal = params.get("ips");
+    if (ipsVal) return { mode: "batch", ips: ipsVal.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean), token };
+    const target = params.get("ip") || params.get("query") || params.get("q") || params.get("address") || params.get("host") || params.get("domain") || "";
+    return { mode: forceBatch ? "batch" : "single", target, ips: target ? [target] : [], token };
+  }
+  raw = (await request.text()).trim();
+  if (!raw) return { mode: forceBatch ? "batch" : "single", target: "", ips: [], token: "" };
+  if (ct.includes("json") || raw.startsWith("{") || raw.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return { mode: "batch", ips: parsed, token: "" };
+      if (parsed && typeof parsed === "object") {
+        const token = String(parsed.token || parsed.key || "");
+        const list = Array.isArray(parsed.ips) ? parsed.ips : (Array.isArray(parsed.queries) ? parsed.queries : null);
+        if (list) return { mode: "batch", ips: list, token };
+        const target = String(parsed.ip ?? parsed.query ?? parsed.q ?? parsed.address ?? parsed.host ?? parsed.domain ?? "");
+        return { mode: forceBatch ? "batch" : "single", target, ips: target ? [target] : [], token };
+      }
+    } catch {
+      return { mode: "error", message: "Invalid JSON payload" };
+    }
+  }
+  const lines = raw.split(/[\r\n,]+/).map((s) => s.trim()).filter(Boolean);
+  if (forceBatch || lines.length > 1) return { mode: "batch", ips: lines, token: "" };
+  return { mode: "single", target: lines[0] || "", token: "" };
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -266,27 +334,33 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path !== "/" && path !== "/api" && path !== "/batch") {
+    if (path === "/favicon.ico" || path === "/robots.txt" || path === "/sitemap.xml") {
+      return json({ success: false, message: "Not found" }, 404);
+    }
+
+    const pathVal = path.startsWith("/api/") ? path.slice(5) : path.slice(1);
+    const isDirectIpPath = pathVal !== "" && (ipv4ToUint32(cleanTarget(pathVal)) !== null || ipv6ToPair(cleanTarget(pathVal)) !== null);
+
+    if (path !== "/" && path !== "/api" && path !== "/batch" && !isDirectIpPath) {
       const fresh = await getSettings(env, true);
       const adminBase = normalizeAdminPath(fresh.adminPath) || "/admin";
       if (path === adminBase || path === `${adminBase}/`) return new Response(adminHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
       if (path.startsWith(`${adminBase}/api/`)) return handleAdminApi(request, env, url, url.protocol === "https:", adminBase);
-      return json({ success: false, message: "Endpoint not found. Use /?ip=8.8.8.8 or POST /batch" }, 404);
     }
 
     const settings = await getSettings(env);
-    const auth = await authorizeApi(request, url, env, settings);
+    const postData = request.method === "POST" ? await readPostInput(request, path === "/batch") : null;
+    if (postData?.mode === "error") return json({ success: false, message: postData.message }, 400);
+
+    const auth = await authorizeApi(request, url, env, settings, postData?.token || "");
     if (auth.error) return auth.error;
 
-    if (path === "/batch" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
-      const ips = Array.isArray(body.ips) ? body.ips.slice(0, 50) : [];
-      if (!ips.length) return json({ success: false, message: "Provide an 'ips' array (max 50)" }, 400);
-      const results = await Promise.all(ips.map((ip) => lookupSingle(ip, settings, auth.allowedCountries).then((r) => r.body)));
-      return json({ success: true, count: results.length, results });
+    if (postData?.mode === "batch") {
+      if (!postData.ips.length) return json({ success: false, message: "Provide an 'ips' array or lines (max 500)" }, 400);
+      return json(await runBatch(postData.ips, settings, auth.allowedCountries));
     }
 
-    const input = url.searchParams.get("ip") || request.headers.get("CF-Connecting-IP") || "";
+    const input = postData?.target || extractQueryTarget(url, path) || request.headers.get("CF-Connecting-IP") || "";
     const res = await lookupSingle(input, settings, auth.allowedCountries);
     const cc = settings.cacheTtl > 0 ? `public, max-age=${settings.cacheTtl}` : "no-store";
     return json(res.body, res.status, res.status === 200 ? { "Cache-Control": cc } : {});
