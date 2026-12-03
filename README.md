@@ -83,6 +83,8 @@ The workflow runs automatically every **Monday at 03:00 UTC**, or manually via *
 - `db_only` — Builds `.bin` files and publishes a dated Release without redeploying the Worker.
 - `deploy_only` — Downloads the latest `.bin` assets from your newest Release and deploys only Worker code changes (no duplicate Release created).
 
+> **Tip (DB-Only Weekly Mode):** To run weekly builds/Releases without deploying to Cloudflare, add a Repository Variable named `WEEKLY_MODE` set to `db_only` under **Settings → Secrets and variables → Actions → Variables**.
+
 ---
 
 ## 📡 API Reference
