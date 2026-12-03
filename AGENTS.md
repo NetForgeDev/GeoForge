@@ -10,7 +10,7 @@
 
 ## 2. Core Goals & Hard Constraints
 - **100% Free-Tier Friendly:** Must run smoothly on **Cloudflare Workers Free Plan** (10ms CPU limit, 128MB RAM, 64MiB uncompressed bundle, 50 external subrequests/request, 100k req/day) and **Cloudflare KV** (100k reads/day, 1k writes/day).
-- **Zero Per-Request KV Writes:** NEVER write analytics, counters, or rate-limit records to KV on public API requests (would exhaust the 1,000 free writes/day limit). Use in-memory isolate counters only.
+- **Zero Per-Request KV Writes:** NEVER write analytics, counters, or rate-limit records to KV on public API requests (would exhaust the 1,000 free writes/day limit). Use Cloudflare Workers Analytics Engine (`GEOIP_AE`) for non-blocking global telemetry.
 - **Zero-I/O Edge Lookups:** Geolocation databases are bundled directly into the Worker as `.bin` files (`ArrayBuffer` via Wrangler) and searched in RAM. Do NOT replace this with D1, KV per-IP reads, or JSON/CSV parsing.
 - **No Separate Iran DB in Cloudflare:** Only global IPv4/IPv6 binaries live in `src/`. Per-token country restrictions filter the unified global database dynamically.
 - **Keep `dist/db-v4-iran.bin` & `dist/db-v6-iran.bin` Format-Compatible:** The Python build script exports `dist/db-v4-iran.bin` (32-byte Big-Endian `!IB2s25s`) and `dist/db-v6-iran.bin` (32-byte Little-Endian `<QQQQ`) for GitHub Releases and language-agnostic offline use. Never break these formats.
@@ -27,12 +27,13 @@
 - `src/geoip.js`: Wraps `.bin` buffers in `Uint32Array` (with `/8` 256-entry jump table) and `BigUint64Array`, parses IPv4/IPv6/`::ffff:` mapped addresses, extracts hostnames from domains/URLs, resolves DNS via Cloudflare DoH with subrequest `budget`, computes emoji flags in 0 bytes, and exports `getCountriesList()`.
 - `src/auth.js`: KV helpers (`cacheTtl: 60` for public API reads, `fresh = true` for admin API reads), default admin password fallback `"0000"`, `SHA-256 + salt` password hashing, auto-generated persistent `sessionSecret` in KV, `HMAC-SHA256` session cookies (`Path=/`), and `normalizeAdminPath()`.
 - `src/index.js`: Main router (`/` & `/api` single lookup, `POST /batch` up to 500 items with hostname deduplication and ~48 DNS subrequest budget, dynamic `adminBase` routing, and `/api/*` admin endpoints including `/api/lookup` and `/api/batch` admin bypass).
+- `src/analytics.js`: Writes non-blocking global events to Cloudflare Workers Analytics Engine (`GEOIP_AE` / `geoforge_events`) and queries the Cloudflare SQL API for the Admin dashboard.
 - `src/admin.html`: Self-contained dark-glassmorphic SPA (`lang="en"`), zero external CDN deps, SVG data-URI favicon + inline logo, Overview/Telemetry, Playground & Snippets (`cURL`, `JS`, `PHP`, `Python`), Token Manager with visual country picker/editor/regenerator, and Settings with path/password generators.
 - `sdk/`: Zero-dependency drop-in client libraries (`sdk/js/geoforge.js`, `sdk/php/GeoForge.php`, `sdk/python/geoforge.py`) supporting both Worker API mode and offline IPv4/IPv6 `.bin` binary lookup mode (global 12B/40B + `countries.json` and Iran-only 32B `db-v4-iran.bin` / `db-v6-iran.bin`) with country filtering helpers (`isCountry`, `allowOnly`, `isBlocked`).
 - `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC, controlled by vars.WEEKLY_MODE || 'all') and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads `GeoForge.Global-IPv4_IPv6.zip` from the latest Release without creating a new Release). Publishes dated ZIP bundles (`GeoForge.Global-IPv4_IPv6.zip` + `GeoForge.Iran-IPv4_IPv6.zip`).
 
 ## 4. KV Schema (`GEOIP_KV`)
-- `settings`: `{ requireAuth: boolean, allowIpv6: boolean, allowDomainLookup: boolean, cacheTtl: number, adminPath: string, adminPasswordHash: string, sessionSecret: string }`
+- `settings`: `{ requireAuth: boolean, allowIpv6: boolean, allowDomainLookup: boolean, cacheTtl: number, adminPath: string, cfAccountId: string, cfAnalyticsToken: string, adminPasswordHash: string, sessionSecret: string }`
 - `tokens`: `{ [id: "tk_..."]: { id, name, note, allowedCountries: string[], expiresAt: string|null, active: boolean, createdAt: string } }`
 
 ## 5. Standard API Contract

@@ -46,6 +46,12 @@
 
     .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .ae-box { background: var(--elevated); border: 1px solid var(--bd); border-radius: var(--r-md); padding: 14px; min-width: 0; }
+    .bar-list { display: grid; gap: 10px; margin-top: 10px; }
+    .bar-meta { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; gap: 8px; }
+    .bar-track { height: 6px; border-radius: 99px; background: var(--muted); overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; background: var(--accent); }
     .card { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-lg); padding: 18px; margin-bottom: 16px; min-width: 0; }
     .card-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
     .card-title { font-size: 14px; font-weight: 600; margin: 0; }
@@ -122,7 +128,7 @@
       .header { padding: 0 12px; }
       .content { padding: 14px 12px 84px; }
       .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-      .grid-2, .form-grid { grid-template-columns: 1fr; }
+      .grid-2, .grid-3, .form-grid { grid-template-columns: 1fr; }
       .tk-item { grid-template-columns: 1fr; gap: 10px; }
       .tk-actions { display: grid; grid-template-columns: repeat(2, 1fr); }
       .batch-row { grid-template-columns: 32px minmax(0,1fr) auto; }
@@ -190,8 +196,21 @@
         <section id="sec-overview">
           <div class="grid-4" id="statsGrid"></div>
           <div class="card">
-            <div class="card-hd"><div><h3 class="card-title">Live Isolate Telemetry</h3><p class="card-sub">Zero-KV-write in-memory request counters for this edge node</p></div></div>
-            <div class="grid-4" id="metricsGrid" style="margin-bottom:0;"></div>
+            <div class="card-hd"><div><h3 class="card-title">Edge &amp; Connection Health</h3><p class="card-sub">Live status of your session, connected Cloudflare PoP, and active database policy</p></div></div>
+            <div class="grid-4" id="healthGrid" style="margin-bottom:0;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-hd">
+              <div><h3 class="card-title">Global Traffic Analytics</h3><p class="card-sub">Aggregated across all 300+ Cloudflare edge datacenters via Analytics Engine</p></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button class="btn sec sm ae-day" data-d="1" onclick="loadAnalytics(1)">24h</button>
+                <button class="btn sm ae-day" data-d="7" onclick="loadAnalytics(7)">7d</button>
+                <button class="btn sec sm ae-day" data-d="30" onclick="loadAnalytics(30)">30d</button>
+                <button class="btn sec sm" onclick="loadAnalytics(activeAeDays)">Refresh</button>
+              </div>
+            </div>
+            <div id="aeBody"><div style="color:var(--tx-2);font-size:13px;">Loading analytics...</div></div>
           </div>
           <div class="card">
             <div class="card-hd"><div><h3 class="card-title">Edge Database Exports</h3><p class="card-sub" id="dbUpdatedMeta">Download bundled binary databases directly from Worker RAM</p></div></div>
@@ -299,6 +318,14 @@
               <label>New Admin Password (min 6 chars, leave blank to keep current)</label>
               <div class="inline-grp"><input class="input" type="password" id="setNewPassword" placeholder="Enter or generate strong password..." /><button type="button" class="btn sec" onclick="genAdminPassword()">Generate</button></div>
             </div>
+            <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--bd);">
+              <div style="font-size:13px;font-weight:600;margin-bottom:4px;">Global Analytics Engine (Optional)</div>
+              <div style="font-size:12px;color:var(--tx-2);margin-bottom:12px;">Requires a Cloudflare API Token with <code>Account | Account Analytics | Read</code> permission.</div>
+              <div class="grid-2">
+                <div class="field"><label>Cloudflare Account ID</label><input class="input" id="setCfAccountId" placeholder="32-char Cloudflare Account ID" /></div>
+                <div class="field"><label>Analytics Read Token</label><div class="inline-grp"><input class="input" type="password" id="setCfAnalyticsToken" placeholder="Paste API token (leave blank to keep)" /><button type="button" class="btn danger sm" id="clearAeBtn" onclick="clearAnalyticsConfig()" style="height:38px;">Clear</button></div></div>
+              </div>
+            </div>
             <button class="btn" style="margin-top:16px;" onclick="saveSettings()">Save Settings</button>
           </div>
         </section>
@@ -315,7 +342,7 @@
 
   <div id="toast" class="toast hidden"></div>
   <script>
-    let stateData = null, activeSnippet = "curl", activeToken = "__admin__", editingTokenId = null;
+    let stateData = null, activeSnippet = "curl", activeToken = "__admin__", editingTokenId = null, activeAeDays = 7;
     const selectedCountries = new Set();
     const $ = (id) => document.getElementById(id);
     const ADMIN_BASE = location.pathname.replace(/\/+$/, "") || "/admin";
@@ -361,24 +388,23 @@
     }
 
     function renderState() {
-      const { stats, tokens, settings, metrics } = stateData;
+      const { stats, tokens, settings, connection } = stateData;
       $("statsGrid").innerHTML = "";
       addStat($("statsGrid"), "IPv4 Global Ranges", stats.v4GlobalCount.toLocaleString(), `${stats.sizesKB.v4Global.toLocaleString()} KB in Edge RAM`);
       addStat($("statsGrid"), "IPv6 Global Ranges", stats.v6GlobalCount.toLocaleString(), `${stats.sizesKB.v6Global.toLocaleString()} KB in Edge RAM`);
       addStat($("statsGrid"), "Countries & Regions", stats.countriesCount.toLocaleString(), "Zero-byte emoji flags");
       addStat($("statsGrid"), "App Tokens", `${tokens.filter((t) => t.active).length} / ${tokens.length}`, settings.requireAuth ? "Auth Required" : "Public Mode");
-      if (stats.meta && stats.meta.updatedAt) {
-        const dt = new Date(stats.meta.updatedAt);
-        const localStr = isNaN(dt) ? stats.meta.updatedAt : dt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-        $("dbAgeBadge").textContent = `Updated: ${localStr}`;
-        $("dbUpdatedMeta").textContent = `Last DB build: ${localStr} · IPv4: ${stats.meta.v4Source || "-"} · IPv6: ${stats.meta.v6Source || "-"}`;
-      }
 
-      $("metricsGrid").innerHTML = "";
-      addStat($("metricsGrid"), "Total Lookups", metrics.total.toLocaleString(), `Since ${metrics.startedAt.slice(0,16).replace("T"," ")} UTC`);
-      addStat($("metricsGrid"), "IPv4 Lookups", metrics.v4.toLocaleString(), "Current isolate");
-      addStat($("metricsGrid"), "IPv6 Lookups", metrics.v6.toLocaleString(), "Current isolate");
-      addStat($("metricsGrid"), "Blocked Requests", metrics.blocked.toLocaleString(), "Auth or country rules");
+      $("healthGrid").innerHTML = "";
+      addStat($("healthGrid"), "Your Connection", `${connection?.flag || "🌐"} ${connection?.country || "Unknown"}`, `IP: ${connection?.ip || "-"}`);
+      addStat($("healthGrid"), "Edge Node (PoP)", connection?.colo || "Local", `Protocol: ${connection?.httpProtocol || "HTTP"}`);
+      const buildDate = stats.meta?.updatedAt ? new Date(stats.meta.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Unknown";
+      addStat($("healthGrid"), "Database Sync", buildDate, stats.meta?.v4Source || "GeoLite2");
+      addStat($("healthGrid"), "Active Policy", settings.requireAuth ? "Auth Required" : "Public Open", `IPv6: ${settings.allowIpv6 ? "On" : "Off"} · DoH: ${settings.allowDomainLookup ? "On" : "Off"} · ${settings.cacheTtl ?? 3600}s`);
+      $("setCfAccountId").value = settings.cfAccountId || "";
+      $("setCfAnalyticsToken").placeholder = settings.hasAnalyticsToken ? "Saved (leave blank to keep)" : "Paste API token with Analytics:Read";
+      $("clearAeBtn").classList.toggle("hidden", !settings.hasAnalyticsToken);
+      loadAnalytics(activeAeDays);
 
       $("setRequireAuth").checked = settings.requireAuth; $("setAllowIpv6").checked = settings.allowIpv6; $("setAllowDomain").checked = settings.allowDomainLookup;
       $("setAdminPath").value = settings.adminPath || "/admin"; $("setCacheTtl").value = settings.cacheTtl ?? 3600;
@@ -580,10 +606,101 @@
     async function toggleTk(id) { await fetch(`${ADMIN_BASE}/api/tokens`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ action:"toggle", id }) }); loadState(); }
     async function delTk(id) { if (!confirm("Delete this token?")) return; await fetch(`${ADMIN_BASE}/api/tokens?id=${encodeURIComponent(id)}`, { method:"DELETE" }); notify("Token deleted"); loadState(); }
 
+    function makeBars(title, rows, labelFn) {
+      const box = document.createElement("div"); box.className = "ae-box";
+      const h = document.createElement("div"); h.style.cssText = "font-size:12px;font-weight:600;margin-bottom:8px;"; h.textContent = title;
+      box.appendChild(h);
+      const list = document.createElement("div"); list.className = "bar-list";
+      if (!rows.length) {
+        const em = document.createElement("div"); em.style.cssText = "color:var(--tx-3);font-size:12px;"; em.textContent = "No data yet";
+        list.appendChild(em);
+      } else {
+        const max = Math.max(...rows.map((r) => r.hits), 1);
+        rows.forEach((r) => {
+          const item = document.createElement("div");
+          const meta = document.createElement("div"); meta.className = "bar-meta";
+          const lbl = document.createElement("span"); lbl.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"; lbl.textContent = labelFn(r);
+          const cnt = document.createElement("strong"); cnt.style.fontVariantNumeric = "tabular-nums"; cnt.textContent = r.hits.toLocaleString();
+          meta.append(lbl, cnt);
+          const track = document.createElement("div"); track.className = "bar-track";
+          const fill = document.createElement("div"); fill.className = "bar-fill"; fill.style.width = `${Math.max(4, Math.round((r.hits / max) * 100))}%`;
+          track.appendChild(fill); item.append(meta, track); list.appendChild(item);
+        });
+      }
+      box.appendChild(list);
+      return box;
+    }
+
+    async function loadAnalytics(days = 7) {
+      activeAeDays = days;
+      document.querySelectorAll(".ae-day").forEach((b) => b.classList.toggle("sec", Number(b.dataset.d) !== days));
+      const body = $("aeBody");
+      try {
+        const r = await fetch(`${ADMIN_BASE}/api/analytics?days=${days}`);
+        const d = await r.json();
+        body.innerHTML = "";
+        if (!d.configured) {
+          const box = document.createElement("div"); box.className = "ae-box";
+          box.innerHTML = `<div style="font-size:13px;font-weight:600;margin-bottom:6px;">Connect Cloudflare Workers Analytics Engine</div><div style="font-size:12px;color:var(--tx-2);margin-bottom:12px;">Events are already recorded globally on every lookup. Add your <strong>Account ID</strong> and an API Token with <code>Account Analytics: Read</code> in Settings to view global charts here.</div>`;
+          const btn = document.createElement("button"); btn.className = "btn sm"; btn.textContent = "Configure in Settings"; btn.onclick = () => go("settings");
+          box.appendChild(btn); body.appendChild(box); return;
+        }
+        if (d.error) {
+          const err = document.createElement("div"); err.className = "ae-box"; err.style.borderColor = "var(--err)"; err.style.color = "var(--err)"; err.style.fontSize = "13px"; err.textContent = d.error;
+          body.appendChild(err); return;
+        }
+        if (d.empty) {
+          const em = document.createElement("div"); em.className = "ae-box"; em.style.fontSize = "13px"; em.style.color = "var(--tx-2)";
+          em.textContent = "Analytics Engine is connected! Make at least one public API lookup and click Refresh in ~30 seconds.";
+          body.appendChild(em); return;
+        }
+        const kpis = document.createElement("div"); kpis.className = "grid-4";
+        const s = d.summary || {};
+        const rate = s.total > 0 ? `${Math.round((s.ok / s.total) * 100)}%` : "0%";
+        addStat(kpis, `Requests (${days}d)`, (s.total || 0).toLocaleString(), `${(s.ok || 0).toLocaleString()} succeeded`);
+        addStat(kpis, "Success Rate", rate, "Global edge responses");
+        addStat(kpis, "Blocked / Denied", (s.blocked || 0).toLocaleString(), "Auth or country rules");
+        addStat(kpis, "IPv4 / IPv6", `${(s.ipv4 || 0).toLocaleString()} / ${(s.ipv6 || 0).toLocaleString()}`, "Single lookup split");
+        body.appendChild(kpis);
+
+        if (d.timeline && d.timeline.length) {
+          const chartBox = document.createElement("div"); chartBox.className = "ae-box"; chartBox.style.marginBottom = "14px";
+          const maxV = Math.max(...d.timeline.map((p) => p.total), 1);
+          const svgW = 720, svgH = 120, n = d.timeline.length, step = svgW / Math.max(n, 1), barW = Math.max(6, Math.min(28, step * 0.65));
+          const bars = d.timeline.map((p, idx) => {
+            const h = Math.max(3, Math.round((p.total / maxV) * (svgH - 12)));
+            const x = idx * step + (step - barW) / 2, y = svgH - h;
+            return `<rect x="${x.toFixed(1)}" y="${y}" width="${barW.toFixed(1)}" height="${h}" rx="3" fill="#3b82f6" fill-opacity="0.85"><title>${String(p.ts).replace("T"," ").slice(0,16)} UTC — ${p.total} requests (${p.ok} ok)</title></rect>`;
+          }).join("");
+          chartBox.innerHTML = `<div style="font-size:12px;font-weight:600;margin-bottom:8px;">Request Timeline (${days === 1 ? "Hourly" : "Daily"})</div><svg viewBox="0 0 ${svgW} ${svgH}" style="width:100%;height:120px;display:block;">${bars}</svg><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--tx-3);margin-top:4px;"><span>${String(d.timeline[0].ts).slice(0,16).replace("T"," ")}</span><span>${String(d.timeline[d.timeline.length-1].ts).slice(0,16).replace("T"," ")}</span></div>`;
+          body.appendChild(chartBox);
+        }
+
+        const tokMap = Object.fromEntries((stateData.tokens || []).map((t) => [t.id, t.name]));
+        const bGrid = document.createElement("div"); bGrid.className = "grid-3";
+        bGrid.append(
+          makeBars("Top Queried Countries", d.topCountries || [], (r) => `${isoFlag(r.country)} ${r.country}`),
+          makeBars("Top App Tokens", d.topTokens || [], (r) => r.tokenId === "public" ? "Public (No Token)" : (tokMap[r.tokenId] || `${r.tokenId.slice(0,12)}...`)),
+          makeBars("Top Edge PoPs", d.topColos || [], (r) => `📡 ${r.colo}`)
+        );
+        body.appendChild(bGrid);
+      } catch (err) {
+        body.innerHTML = "";
+        const eBox = document.createElement("div"); eBox.className = "ae-box"; eBox.style.color = "var(--err)"; eBox.textContent = `Failed to load analytics: ${err.message}`;
+        body.appendChild(eBox);
+      }
+    }
+
+    async function clearAnalyticsConfig() {
+      if (!confirm("Remove saved Analytics Read Token?")) return;
+      const r = await fetch(`${ADMIN_BASE}/api/settings`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ requireAuth:$("setRequireAuth").checked, allowIpv6:$("setAllowIpv6").checked, allowDomainLookup:$("setAllowDomain").checked, cacheTtl:$("setCacheTtl").value, adminPath:$("setAdminPath").value, cfAccountId:$("setCfAccountId").value, clearAnalytics:true }) });
+      if (r.ok) { notify("Analytics token removed"); loadState(); }
+    }
+
     async function saveSettings() {
-      const r = await fetch(`${ADMIN_BASE}/api/settings`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ requireAuth:$("setRequireAuth").checked, allowIpv6:$("setAllowIpv6").checked, allowDomainLookup:$("setAllowDomain").checked, cacheTtl:$("setCacheTtl").value, adminPath:$("setAdminPath").value, newPassword:$("setNewPassword").value }) });
+      const r = await fetch(`${ADMIN_BASE}/api/settings`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ requireAuth:$("setRequireAuth").checked, allowIpv6:$("setAllowIpv6").checked, allowDomainLookup:$("setAllowDomain").checked, cacheTtl:$("setCacheTtl").value, adminPath:$("setAdminPath").value, newPassword:$("setNewPassword").value, cfAccountId:$("setCfAccountId").value, cfAnalyticsToken:$("setCfAnalyticsToken").value }) });
       const res = await r.json(); if (!r.ok) return alert(res.message || "Error");
-      $("setNewPassword").type = "password"; $("setNewPassword").value = ""; notify("Settings saved!");
+      $("setNewPassword").type = "password"; $("setNewPassword").value = ""; $("setCfAnalyticsToken").value = ""; notify("Settings saved!");
       if (res.adminPath && res.adminPath !== ADMIN_BASE) { location.pathname = res.adminPath; return; }
       loadState();
     }

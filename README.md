@@ -32,6 +32,7 @@
 - **IPv4 + IPv6 + Domain/URL Extraction:** Accepts raw IPv4, IPv6, `::ffff:` mapped addresses, hostnames (`google.com`), or full URLs (`https://google.com/path`) via Cloudflare DoH.
 - **Standard GeoIP JSON Format:** Clean responses with `success`, `ip`, `query`, `type`, `continent`, `continent_code`, `country`, `country_code`, and zero-byte computed emoji `flag`.
 - **Built-in Control Plane (`/admin`):** Dark glassmorphic dashboard with live edge telemetry, single & bulk playground (`POST /batch` up to 500 IPs / ~48 unique domains), and ready-to-use cURL/JS/PHP/Python snippets.
+- **Global Traffic Analytics (Optional):** Powered by Cloudflare Workers Analytics Engine (`24h` / `7d` / `30d` SVG timeline chart, success rate, top countries, top app tokens, and top edge PoPs across all 300+ datacenters).
 - **Per-App Token & Country Rules:** Create, edit, pause, expire, or regenerate API keys with visual country allowlists (e.g., restrict a token to `IR` or `IR,DE,TR` directly on the global DB).
 - **Dynamic Security Settings:** Random generators for custom admin URL paths (`/cp-xxxx`) and strong admin passwords, configurable edge cache TTL, and optional public/auth mode.
 - **Automated Weekly Pipeline:** GitHub Actions downloads fresh GeoLite2 CSVs every Monday, builds optimized `.bin` files, publishes dated GitHub Releases, and deploys to Cloudflare Workers.
@@ -81,6 +82,7 @@ In your GitHub repository, go to **Settings → Secrets and variables → Action
    - Click **Generate** next to **Admin Panel Path** to hide `/admin` behind a secret path.
    - Click **Save Settings**.
 4. Open **Apps & Country Access** to create API tokens for your apps.
+5. *(Optional)* To view global analytics inside the dashboard, create a Cloudflare API Token with **Account | Account Analytics | Read** and enter it with your **Account ID** under **Settings → Global Analytics Engine**.
 
 ---
 

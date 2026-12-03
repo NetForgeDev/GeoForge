@@ -7,6 +7,8 @@ export const DEFAULT_SETTINGS = {
   allowDomainLookup: true,
   cacheTtl: 3600,
   adminPath: "/admin",
+  cfAccountId: "",
+  cfAnalyticsToken: "",
   adminPasswordHash: "",
   sessionSecret: "",
 };
