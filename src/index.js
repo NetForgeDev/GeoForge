@@ -326,6 +326,20 @@ async function readPostInput(request, forceBatch) {
   return { mode: "single", target: lines[0] || "", token: "" };
 }
 
+function parseTokenPath(path) {
+  if (path === "/token" || path === "/token/") return { pathToken: "", effectivePath: "/" };
+  if (path.startsWith("/token/") || path.startsWith("/tk_")) {
+    const rest = path.startsWith("/token/") ? path.slice(7) : path.slice(1);
+    const idx = rest.indexOf("/");
+    const rawTok = idx === -1 ? rest : rest.slice(0, idx);
+    const subPath = idx === -1 ? "/" : `/${rest.slice(idx + 1)}`;
+    let pathToken = rawTok;
+    try { pathToken = decodeURIComponent(rawTok).trim(); } catch { pathToken = rawTok.trim(); }
+    return { pathToken, effectivePath: subPath || "/" };
+  }
+  return { pathToken: "", effectivePath: path };
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -338,10 +352,11 @@ export default {
       return json({ success: false, message: "Not found" }, 404);
     }
 
-    const pathVal = path.startsWith("/api/") ? path.slice(5) : path.slice(1);
+    const { pathToken, effectivePath } = parseTokenPath(path);
+    const pathVal = effectivePath.startsWith("/api/") ? effectivePath.slice(5) : effectivePath.slice(1);
     const isDirectIpPath = pathVal !== "" && (ipv4ToUint32(cleanTarget(pathVal)) !== null || ipv6ToPair(cleanTarget(pathVal)) !== null);
 
-    if (path !== "/" && path !== "/api" && path !== "/batch" && !isDirectIpPath) {
+    if (!pathToken && path !== "/" && path !== "/api" && path !== "/batch" && !path.startsWith("/token/") && !isDirectIpPath) {
       const fresh = await getSettings(env, true);
       const adminBase = normalizeAdminPath(fresh.adminPath) || "/admin";
       if (path === adminBase || path === `${adminBase}/`) return new Response(adminHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
@@ -349,10 +364,10 @@ export default {
     }
 
     const settings = await getSettings(env);
-    const postData = request.method === "POST" ? await readPostInput(request, path === "/batch") : null;
+    const postData = request.method === "POST" ? await readPostInput(request, effectivePath === "/batch") : null;
     if (postData?.mode === "error") return json({ success: false, message: postData.message }, 400);
 
-    const auth = await authorizeApi(request, url, env, settings, postData?.token || "");
+    const auth = await authorizeApi(request, url, env, settings, pathToken || postData?.token || "");
     if (auth.error) return auth.error;
 
     if (postData?.mode === "batch") {
@@ -360,7 +375,7 @@ export default {
       return json(await runBatch(postData.ips, settings, auth.allowedCountries));
     }
 
-    const input = postData?.target || extractQueryTarget(url, path) || request.headers.get("CF-Connecting-IP") || "";
+    const input = postData?.target || extractQueryTarget(url, effectivePath) || request.headers.get("CF-Connecting-IP") || "";
     const res = await lookupSingle(input, settings, auth.allowedCountries);
     const cc = settings.cacheTtl > 0 ? `public, max-age=${settings.cacheTtl}` : "no-store";
     return json(res.body, res.status, res.status === 200 ? { "Cache-Control": cc } : {});

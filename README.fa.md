@@ -89,12 +89,14 @@
 
 ### ارسال توکن احراز هویت
 در صورت فعال بودن احراز هویت، توکن را به یکی از روش‌های زیر ارسال کنید:
-- هدر `X-API-Key: tk_...` یا `Authorization: Bearer tk_...`
-- پارامتر آدرس: `?token=tk_...`
+- **مسیر آدرس (پیش‌فرض):** `/token/tk_.../8.8.8.8` یا `/tk_.../8.8.8.8`
+- **پارامتر آدرس (GET):** `?token=tk_...`
+- **هدر (Header):** `X-API-Key: tk_...` یا `Authorization: Bearer tk_...`
+- **بدنه POST:** `{"token":"tk_...","ip":"8.8.8.8"}`
 
-### استعلام تکی (`GET /` یا `GET /api`)
+### استعلام تکی (`GET` یا `POST`)
 ```bash
-curl -H "X-API-Key: tk_your_token" "https://geoforge.<subdomain>.workers.dev/?ip=8.8.8.8"
+curl "https://geoforge.<subdomain>.workers.dev/token/tk_your_token/8.8.8.8"
 ```
 پشتیبانی از تمام مدل‌های ورودی: `?ip=8.8.8.8` (یا `query`/`q`/`address`/`host`/`domain`)، بدون کلید `GET /?8.8.8.8`، مستقیم در مسیر `GET /8.8.8.8` یا `GET /google.com`، ارسال با `POST /` (به‌صورت JSON، فرم یا متن ساده)، با پورت (`8.8.8.8:443`) یا بدون پارامتر برای آی‌پی خود کاربر.
 
@@ -116,9 +118,9 @@ curl -H "X-API-Key: tk_your_token" "https://geoforge.<subdomain>.workers.dev/?ip
 ### استعلام دسته‌جمعی (`POST /batch`)
 ارسال هم‌زمان تا **۵۰۰ مورد** (`IPv4`، `IPv6` یا دامنه). دامنه‌های تکراری حذف و حداکثر ~۴۸ دامنه یکتا در هر درخواست تبدیل می‌شوند تا سقف ساب‌ریکوئست کلودفلر رد نشود:
 ```bash
-curl -X POST -H "X-API-Key: tk_your_token" -H "Content-Type: application/json" \
+curl -X POST -H "Content-Type: application/json" \
   -d '{"ips":["8.8.8.8","1.1.1.1","google.com","2001:4860:4860::8888"]}' \
-  "https://geoforge.<subdomain>.workers.dev/batch"
+  "https://geoforge.<subdomain>.workers.dev/token/tk_your_token/batch"
 ```
 
 ---

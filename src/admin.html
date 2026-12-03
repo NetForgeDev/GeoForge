@@ -396,7 +396,7 @@
         if (tk.expiresAt) { const ex = document.createElement("div"); ex.style.cssText = "color:var(--mu);font-size:11px;margin-top:3px;"; ex.textContent = `Exp: ${tk.expiresAt.slice(0,10)}`; tdA.appendChild(ex); }
 
         const tdL = document.createElement("td"); const cd = document.createElement("code"); cd.textContent = tk.id.slice(0,12)+"...";
-        const apiUrl = `${location.origin}/?ip=8.8.8.8&token=${tk.id}`;
+        const apiUrl = `${location.origin}/token/${tk.id}/8.8.8.8`;
         const b1 = document.createElement("button"); b1.className = "sec sm"; b1.style.margin = "0 4px"; b1.textContent = "Copy"; b1.onclick = () => copyText(tk.id,"Token copied!");
         const b2 = document.createElement("button"); b2.className = "sec sm"; b2.style.marginRight = "4px"; b2.textContent = "URL"; b2.onclick = () => copyText(apiUrl,"API URL copied!");
         const b3 = document.createElement("button"); b3.className = "sm"; b3.textContent = "Test"; b3.onclick = () => { activeToken = tk.id; $("pgTokenSelect").value = tk.id; updateSnippets(); switchTab("playground", document.querySelectorAll(".tab")[1]); runLiveTest(); };
@@ -417,12 +417,12 @@
       const ip = ($("testIp").value || "8.8.8.8").trim();
       const selVal = $("pgTokenSelect").value;
       const tk = (selVal && selVal !== "__admin__") ? selVal : "YOUR_API_TOKEN";
-      const qs = `?ip=${encodeURIComponent(ip)}`;
+      const endpoint = `${location.origin}/token/${encodeURIComponent(tk)}/${encodeURIComponent(ip)}`;
       const map = {
-        curl: `curl -H "X-API-Key: ${tk}" "${location.origin}/${qs}"`,
-        js: `const res = await fetch("${location.origin}/${qs}", {\n  headers: { "X-API-Key": "${tk}" }\n});\nconst data = await res.json();`,
-        php: `$ch = curl_init("${location.origin}/${qs}&token=${tk}");\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$data = json_decode(curl_exec($ch), true);`,
-        py: `import requests\nr = requests.get("${location.origin}/${qs}", headers={"X-API-Key": "${tk}"})\nprint(r.json())`,
+        curl: `curl "${endpoint}"`,
+        js: `const res = await fetch("${endpoint}");\nconst data = await res.json();`,
+        php: `$ch = curl_init("${endpoint}");\ncurl_setopt($ch, CURLOPT_RETURNTRANSFER, true);\n$data = json_decode(curl_exec($ch), true);`,
+        py: `import requests\nr = requests.get("${endpoint}")\nprint(r.json())`,
       };
       $("snippetCode").textContent = map[activeSnippet];
     }

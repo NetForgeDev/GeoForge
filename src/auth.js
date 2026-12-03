@@ -16,7 +16,7 @@ export function normalizeAdminPath(raw) {
   if (!p) return "/admin";
   if (!p.startsWith("/")) p = `/${p}`;
   p = p.replace(/\/+$/, "").replace(/\/{2,}/g, "/");
-  if (!p || p === "/" || p === "/api" || p === "/batch" || p.startsWith("/api/") || !/^\/[a-zA-Z0-9/_-]+$/.test(p)) {
+  if (!p || p === "/" || p === "/api" || p === "/batch" || p.startsWith("/api/") || p === "/token" || p.startsWith("/token/") || p.startsWith("/tk_") || !/^\/[a-zA-Z0-9/_-]+$/.test(p)) {
     return null;
   }
   return p;
