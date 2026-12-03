@@ -4,7 +4,6 @@ import countries from "./countries.json";
 
 const v4Global = new Uint32Array(v4GlobalBuf);
 const v4GlobalCount = v4Global.length / 3;
-
 const v6Global = new BigUint64Array(v6GlobalBuf);
 const v6GlobalCount = v6Global.length / 5;
 
@@ -21,8 +20,7 @@ for (let i = 0; i < v4GlobalCount; i++) {
 
 export function isoToFlag(iso) {
   if (!iso || iso.length !== 2) return "🌐";
-  const c0 = iso.charCodeAt(0);
-  const c1 = iso.charCodeAt(1);
+  const c0 = iso.charCodeAt(0), c1 = iso.charCodeAt(1);
   if (c0 < 65 || c0 > 90 || c1 < 65 || c1 > 90) return "🌐";
   return String.fromCodePoint(127397 + c0, 127397 + c1);
 }
@@ -42,26 +40,20 @@ export function ipv4ToUint32(ip) {
 }
 
 export function ipv6ToPair(ip) {
-  const clean = ip.split("%")[0].trim();
-  if (!clean.includes(":")) return null;
-
-  let work = clean;
+  let work = ip.split("%")[0].trim();
+  if (!work.includes(":")) return null;
   if (work.includes(".")) {
-    const lastColon = work.lastIndexOf(":");
-    const v4Int = ipv4ToUint32(work.slice(lastColon + 1));
-    if (v4Int === null) return null;
-    const hi16 = ((v4Int >>> 16) & 0xffff).toString(16);
-    const lo16 = (v4Int & 0xffff).toString(16);
-    work = `${work.slice(0, lastColon)}:${hi16}:${lo16}`;
+    const idx = work.lastIndexOf(":");
+    const v4 = ipv4ToUint32(work.slice(idx + 1));
+    if (v4 === null) return null;
+    work = `${work.slice(0, idx)}:${((v4 >>> 16) & 0xffff).toString(16)}:${(v4 & 0xffff).toString(16)}`;
   }
-
-  const dblParts = work.split("::");
-  if (dblParts.length > 2) return null;
-
+  const dbl = work.split("::");
+  if (dbl.length > 2) return null;
   let hextets = [];
-  if (dblParts.length === 2) {
-    const left = dblParts[0] ? dblParts[0].split(":") : [];
-    const right = dblParts[1] ? dblParts[1].split(":") : [];
+  if (dbl.length === 2) {
+    const left = dbl[0] ? dbl[0].split(":") : [];
+    const right = dbl[1] ? dbl[1].split(":") : [];
     const missing = 8 - (left.length + right.length);
     if (missing < 1) return null;
     hextets = [...left, ...Array(missing).fill("0"), ...right];
@@ -69,27 +61,20 @@ export function ipv6ToPair(ip) {
     hextets = work.split(":");
     if (hextets.length !== 8) return null;
   }
-
   const vals = [];
   for (const h of hextets) {
     if (!/^[0-9a-fA-F]{1,4}$/.test(h)) return null;
     vals.push(BigInt(parseInt(h, 16)));
   }
-
-  const hi = (vals[0] << 48n) | (vals[1] << 32n) | (vals[2] << 16n) | vals[3];
-  const lo = (vals[4] << 48n) | (vals[5] << 32n) | (vals[6] << 16n) | vals[7];
-  return [hi, lo];
+  return [
+    (vals[0] << 48n) | (vals[1] << 32n) | (vals[2] << 16n) | vals[3],
+    (vals[4] << 48n) | (vals[5] << 32n) | (vals[6] << 16n) | vals[7],
+  ];
 }
 
 function formatCountry(cid) {
   const [country_code, country, continent_code, continent] = countries[cid] || ["", "Unknown", "", ""];
-  return {
-    country: country || null,
-    country_code: country_code || null,
-    continent: continent || null,
-    continent_code: continent_code || null,
-    flag: isoToFlag(country_code),
-  };
+  return { country: country || null, country_code: country_code || null, continent: continent || null, continent_code: continent_code || null, flag: isoToFlag(country_code) };
 }
 
 export function extractHostname(raw) {
@@ -106,33 +91,24 @@ export function extractHostname(raw) {
 
 export function lookupV4(ipInt) {
   const oct = ipInt >>> 24;
-  let low = v4JumpStart[oct];
-  let high = v4JumpEnd[oct];
+  let low = v4JumpStart[oct], high = v4JumpEnd[oct];
   if (low === -1) return null;
-
   while (low <= high) {
     const mid = (low + high) >>> 1;
     const base = mid * 3;
-    const s = v4Global[base];
-    const e = v4Global[base + 1];
+    const s = v4Global[base], e = v4Global[base + 1];
     if (ipInt >= s && ipInt <= e) return formatCountry(v4Global[base + 2]);
-    if (ipInt < s) high = mid - 1;
-    else low = mid + 1;
+    if (ipInt < s) high = mid - 1; else low = mid + 1;
   }
   return null;
 }
 
 export function lookupV6(hi, lo) {
-  let low = 0;
-  let high = v6GlobalCount - 1;
+  let low = 0, high = v6GlobalCount - 1;
   while (low <= high) {
     const mid = (low + high) >>> 1;
     const base = mid * 5;
-    const sHi = v6Global[base];
-    const sLo = v6Global[base + 1];
-    const eHi = v6Global[base + 2];
-    const eLo = v6Global[base + 3];
-
+    const sHi = v6Global[base], sLo = v6Global[base + 1], eHi = v6Global[base + 2], eLo = v6Global[base + 3];
     if (hi < sHi || (hi === sHi && lo < sLo)) high = mid - 1;
     else if (hi > eHi || (hi === eHi && lo > eLo)) low = mid + 1;
     else return formatCountry(Number(v6Global[base + 4]));
@@ -142,11 +118,9 @@ export function lookupV6(hi, lo) {
 
 export async function resolveDomain(hostname, allowV6) {
   const query = async (type) => {
-    const url = `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`;
-    const r = await fetch(url, { headers: { Accept: "application/dns-json" } });
+    const r = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(hostname)}&type=${type}`, { headers: { Accept: "application/dns-json" } });
     if (!r.ok) return null;
-    const data = await r.json();
-    const rec = (data.Answer || []).find((a) => a.type === (type === "A" ? 1 : 28));
+    const rec = ((await r.json()).Answer || []).find((a) => a.type === (type === "A" ? 1 : 28));
     return rec ? rec.data : null;
   };
   return (await query("A")) || (allowV6 ? await query("AAAA") : null);
@@ -157,10 +131,7 @@ export function getDbStats() {
     v4GlobalCount,
     v6GlobalCount,
     countriesCount: countries.length - 1,
-    sizesKB: {
-      v4Global: Math.round(v4GlobalBuf.byteLength / 1024),
-      v6Global: Math.round(v6GlobalBuf.byteLength / 1024),
-    },
+    sizesKB: { v4Global: Math.round(v4GlobalBuf.byteLength / 1024), v6Global: Math.round(v6GlobalBuf.byteLength / 1024) },
   };
 }
 
@@ -171,4 +142,13 @@ export function getDownloadableFile(fileName) {
     "countries.json": { content: JSON.stringify(countries), type: "application/json" },
   };
   return files[fileName] || null;
+}
+
+export function getCountriesList() {
+  const seen = new Set(), list = [];
+  for (let i = 1; i < countries.length; i++) {
+    const [code, name] = countries[i];
+    if (code && !seen.has(code)) { seen.add(code); list.push([code, name || code]); }
+  }
+  return list.sort((a, b) => a[1].localeCompare(b[1]));
 }
