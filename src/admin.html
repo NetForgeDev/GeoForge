@@ -400,6 +400,7 @@
       addStat($("healthGrid"), "Edge Node (PoP)", connection?.colo || "Local", `Protocol: ${connection?.httpProtocol || "HTTP"}`);
       const buildDate = stats.meta?.updatedAt ? new Date(stats.meta.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Unknown";
       addStat($("healthGrid"), "Database Sync", buildDate, stats.meta?.v4Source || "GeoLite2");
+      $("dbAgeBadge").textContent = stats.meta?.updatedAt ? `DB: ${new Date(stats.meta.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}` : "DB: --";
       addStat($("healthGrid"), "Active Policy", settings.requireAuth ? "Auth Required" : "Public Open", `IPv6: ${settings.allowIpv6 ? "On" : "Off"} · DoH: ${settings.allowDomainLookup ? "On" : "Off"} · ${settings.cacheTtl ?? 3600}s`);
       $("setCfAccountId").value = settings.cfAccountId || "";
       $("setCfAnalyticsToken").placeholder = settings.hasAnalyticsToken ? "Saved (leave blank to keep)" : "Paste API token with Analytics:Read";

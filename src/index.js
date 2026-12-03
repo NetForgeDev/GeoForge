@@ -1,8 +1,7 @@
 import adminHtml from "./admin.html";
 import { getSettings, getTokens, hashPassword, normalizeAdminPath, randomHex, saveSettings, saveTokens, signSession, verifyAdminPassword, verifySession } from "./auth.js";
 import { extractHostname, getCountriesList, getDbStats, getDownloadableFile, ipv4ToUint32, ipv6ToPair, lookupV4, lookupV6, resolveDomain } from "./geoip.js";
-
-const metrics = { total: 0, v4: 0, v6: 0, blocked: 0, startedAt: new Date().toISOString() };
+import { queryAnalytics, recordUsage } from "./analytics.js";
 
 function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body, null, 2), {
@@ -31,21 +30,19 @@ function parseCountries(raw) {
 }
 
 async function authorizeApi(request, url, env, settings, bodyToken = "") {
-  if (!settings.requireAuth) return { ok: true, allowedCountries: null };
   const rawToken = extractApiToken(request, url) || String(bodyToken || "").trim();
+  if (!settings.requireAuth) return { ok: true, allowedCountries: null, tokenId: rawToken || "public" };
   const tokenObj = (await getTokens(env))[rawToken];
   if (!tokenObj || !tokenObj.active) {
-    metrics.blocked++;
-    return { error: json({ success: false, message: "Invalid or missing API token" }, 401) };
+    return { error: json({ success: false, message: "Invalid or missing API token" }, 401), tokenId: rawToken || "none" };
   }
   if (tokenObj.expiresAt && Date.parse(tokenObj.expiresAt) < Date.now()) {
-    metrics.blocked++;
-    return { error: json({ success: false, message: "API token has expired" }, 401) };
+    return { error: json({ success: false, message: "API token has expired" }, 401), tokenId: rawToken };
   }
   const allowedCountries = Array.isArray(tokenObj.allowedCountries) && tokenObj.allowedCountries.length
     ? tokenObj.allowedCountries
     : (tokenObj.scope === "iran" ? ["IR"] : null);
-  return { ok: true, allowedCountries };
+  return { ok: true, allowedCountries, tokenId: rawToken };
 }
 
 function cleanTarget(raw) {
@@ -89,19 +86,13 @@ async function lookupSingle(rawInput, settings, allowedCountries) {
   }
 
   const type = v4Int !== null ? "IPv4" : "IPv6";
-  metrics.total++;
-  if (v4Int !== null) metrics.v4++; else metrics.v6++;
-
   const loc = v4Int !== null ? lookupV4(v4Int) : lookupV6(v6Pair[0], v6Pair[1]);
   if (!loc) {
     return { status: 404, body: { success: false, ip: resolvedIp, query, type, message: "IP not found in database" } };
   }
-
   if (allowedCountries && (!loc.country_code || !allowedCountries.includes(loc.country_code))) {
-    metrics.blocked++;
     return { status: 403, body: { success: false, ip: resolvedIp, query, type, message: "Country access restricted for this API token" } };
   }
-
   return { status: 200, body: { success: true, ip: resolvedIp, query, type, ...loc } };
 }
 
@@ -114,11 +105,12 @@ async function runBatch(rawIps, settings, allowedCountries) {
   let skippedDomains = 0;
 
   for (const item of items) {
-    if (ipv4ToUint32(item) !== null || ipv6ToPair(item) !== null) {
+    const target = cleanTarget(item);
+    if (ipv4ToUint32(target) !== null || ipv6ToPair(target) !== null) {
       ipCount++;
       continue;
     }
-    const host = settings.allowDomainLookup ? extractHostname(item) : "";
+    const host = settings.allowDomainLookup ? extractHostname(target) : "";
     if (host && !dnsCache.has(host)) {
       dnsCache.set(host, undefined);
       uniqueHosts.push(host);
@@ -127,10 +119,7 @@ async function runBatch(rawIps, settings, allowedCountries) {
 
   await Promise.all(
     uniqueHosts.map(async (host) => {
-      if (budget.left <= 0) {
-        dnsCache.set(host, "__LIMIT__");
-        return;
-      }
+      if (budget.left <= 0) { dnsCache.set(host, "__LIMIT__"); return; }
       const ip = await resolveDomain(host, settings.allowIpv6, budget);
       dnsCache.set(host, ip || null);
     })
@@ -138,8 +127,9 @@ async function runBatch(rawIps, settings, allowedCountries) {
 
   const results = await Promise.all(
     items.map(async (item) => {
-      if (ipv4ToUint32(item) === null && ipv6ToPair(item) === null && settings.allowDomainLookup) {
-        const host = extractHostname(item);
+      const target = cleanTarget(item);
+      if (ipv4ToUint32(target) === null && ipv6ToPair(target) === null && settings.allowDomainLookup) {
+        const host = extractHostname(target);
         if (host) {
           const cached = dnsCache.get(host);
           if (cached === "__LIMIT__") {
@@ -177,27 +167,54 @@ async function handleAdminApi(request, env, url, isHttps, adminBase) {
 
   if (path === "/api/state" && request.method === "GET") {
     const tokens = await getTokens(env, true);
+    const clientIp = (request.headers.get("CF-Connecting-IP") || "").trim();
+    let clientLoc = null;
+    const cV4 = ipv4ToUint32(clientIp);
+    if (cV4 !== null) clientLoc = lookupV4(cV4);
+    else {
+      const cV6 = ipv6ToPair(clientIp);
+      if (cV6) clientLoc = lookupV6(cV6[0], cV6[1]);
+    }
     return json({
-      settings: { requireAuth: settings.requireAuth, allowIpv6: settings.allowIpv6, allowDomainLookup: settings.allowDomainLookup, cacheTtl: settings.cacheTtl ?? 3600, hasCustomPassword: Boolean(settings.adminPasswordHash), adminPath: adminBase },
+      settings: {
+        requireAuth: settings.requireAuth,
+        allowIpv6: settings.allowIpv6,
+        allowDomainLookup: settings.allowDomainLookup,
+        cacheTtl: settings.cacheTtl ?? 3600,
+        hasCustomPassword: Boolean(settings.adminPasswordHash),
+        adminPath: adminBase,
+        cfAccountId: settings.cfAccountId || env.CF_ACCOUNT_ID || "",
+        hasAnalyticsToken: Boolean(settings.cfAnalyticsToken || env.CF_ANALYTICS_TOKEN),
+      },
+      connection: {
+        ip: clientIp || "Local",
+        colo: request.cf?.colo || "Local",
+        httpProtocol: request.cf?.httpProtocol || "HTTP",
+        country: clientLoc?.country || request.cf?.country || "Unknown",
+        flag: clientLoc?.flag || "🌐",
+      },
       tokens: Object.values(tokens),
       stats: getDbStats(),
-      metrics,
       countries: getCountriesList(),
     });
   }
 
+  if (path === "/api/analytics" && request.method === "GET") {
+    const accId = settings.cfAccountId || env.CF_ACCOUNT_ID || "";
+    const aeTok = settings.cfAnalyticsToken || env.CF_ANALYTICS_TOKEN || "";
+    return json(await queryAnalytics(accId, aeTok, url.searchParams.get("days") || "7"));
+  }
+
   if (path === "/api/lookup" && request.method === "GET") {
-    const input = url.searchParams.get("ip") || request.headers.get("CF-Connecting-IP") || "";
-    const res = await lookupSingle(input, settings, null);
+    const res = await lookupSingle(url.searchParams.get("ip") || request.headers.get("CF-Connecting-IP") || "", settings, null);
     return json(res.body, res.status);
   }
 
   if (path === "/api/batch" && request.method === "POST") {
     const body = await request.json().catch(() => ({}));
-    const ips = Array.isArray(body.ips) ? body.ips.slice(0, 50) : [];
-    if (!ips.length) return json({ success: false, message: "Provide an 'ips' array (max 50)" }, 400);
-    const results = await Promise.all(ips.map((ip) => lookupSingle(ip, settings, null).then((r) => r.body)));
-    return json({ success: true, count: results.length, results });
+    const ips = Array.isArray(body.ips) ? body.ips : [];
+    if (!ips.length) return json({ success: false, message: "Provide an 'ips' array (max 500)" }, 400);
+    return json(await runBatch(ips, settings, null));
   }
 
   if (path === "/api/tokens" && request.method === "POST") {
@@ -209,9 +226,8 @@ async function handleAdminApi(request, env, url, isHttps, adminBase) {
       return json({ ok: true, token: tokens[body.id] });
     }
     if (body.action === "regenerate" && body.id && tokens[body.id]) {
-      const old = tokens[body.id];
       const newId = `tk_${randomHex(18)}`;
-      tokens[newId] = { ...old, id: newId };
+      tokens[newId] = { ...tokens[body.id], id: newId };
       delete tokens[body.id];
       await saveTokens(env, tokens);
       return json({ ok: true, token: tokens[newId] });
@@ -249,7 +265,16 @@ async function handleAdminApi(request, env, url, isHttps, adminBase) {
     const nextAdminPath = body.adminPath !== undefined ? normalizeAdminPath(body.adminPath) : adminBase;
     if (!nextAdminPath) return json({ success: false, message: "Invalid admin path (e.g. /my-panel)" }, 400);
     const ttl = Math.max(0, Math.min(86400, Number(body.cacheTtl ?? settings.cacheTtl ?? 3600) || 0));
-    const updated = { ...settings, requireAuth: Boolean(body.requireAuth), allowIpv6: Boolean(body.allowIpv6), allowDomainLookup: Boolean(body.allowDomainLookup), cacheTtl: ttl, adminPath: nextAdminPath };
+    const updated = {
+      ...settings,
+      requireAuth: Boolean(body.requireAuth),
+      allowIpv6: Boolean(body.allowIpv6),
+      allowDomainLookup: Boolean(body.allowDomainLookup),
+      cacheTtl: ttl,
+      adminPath: nextAdminPath,
+      cfAccountId: body.cfAccountId !== undefined ? String(body.cfAccountId).trim() : settings.cfAccountId,
+      cfAnalyticsToken: body.clearAnalytics ? "" : (body.cfAnalyticsToken ? String(body.cfAnalyticsToken).trim() : settings.cfAnalyticsToken),
+    };
     if (body.newPassword) {
       const pw = String(body.newPassword);
       if (pw.length < 6) return json({ success: false, message: "New password must be at least 6 characters" }, 400);
@@ -286,7 +311,6 @@ function extractQueryTarget(url, path) {
 
 async function readPostInput(request, forceBatch) {
   const ct = (request.headers.get("Content-Type") || "").toLowerCase();
-  let raw = "";
   if (ct.includes("form-data")) {
     const fd = await request.formData().catch(() => null);
     if (!fd) return { mode: "single", target: "", token: "" };
@@ -304,7 +328,7 @@ async function readPostInput(request, forceBatch) {
     const target = params.get("ip") || params.get("query") || params.get("q") || params.get("address") || params.get("host") || params.get("domain") || "";
     return { mode: forceBatch ? "batch" : "single", target, ips: target ? [target] : [], token };
   }
-  raw = (await request.text()).trim();
+  const raw = (await request.text()).trim();
   if (!raw) return { mode: forceBatch ? "batch" : "single", target: "", ips: [], token: "" };
   if (ct.includes("json") || raw.startsWith("{") || raw.startsWith("[")) {
     try {
@@ -347,10 +371,7 @@ export default {
     }
     const url = new URL(request.url);
     const path = url.pathname;
-
-    if (path === "/favicon.ico" || path === "/robots.txt" || path === "/sitemap.xml") {
-      return json({ success: false, message: "Not found" }, 404);
-    }
+    if (path === "/favicon.ico" || path === "/robots.txt" || path === "/sitemap.xml") return json({ success: false, message: "Not found" }, 404);
 
     const { pathToken, effectivePath } = parseTokenPath(path);
     const pathVal = effectivePath.startsWith("/api/") ? effectivePath.slice(5) : effectivePath.slice(1);
@@ -368,15 +389,29 @@ export default {
     if (postData?.mode === "error") return json({ success: false, message: postData.message }, 400);
 
     const auth = await authorizeApi(request, url, env, settings, pathToken || postData?.token || "");
-    if (auth.error) return auth.error;
+    if (auth.error) {
+      recordUsage(env, request, { status: "blocked", type: "other", country: "--", tokenId: auth.tokenId, count: 1, okCount: 0 });
+      return auth.error;
+    }
 
     if (postData?.mode === "batch") {
       if (!postData.ips.length) return json({ success: false, message: "Provide an 'ips' array or lines (max 500)" }, 400);
-      return json(await runBatch(postData.ips, settings, auth.allowedCountries));
+      const batchRes = await runBatch(postData.ips, settings, auth.allowedCountries);
+      const okCount = batchRes.results.filter((r) => r.success).length;
+      recordUsage(env, request, { status: "batch", type: "batch", country: "batch", tokenId: auth.tokenId, count: batchRes.count, okCount });
+      return json(batchRes);
     }
 
     const input = postData?.target || extractQueryTarget(url, effectivePath) || request.headers.get("CF-Connecting-IP") || "";
     const res = await lookupSingle(input, settings, auth.allowedCountries);
+    recordUsage(env, request, {
+      status: res.status === 200 ? "ok" : (res.status === 403 ? "blocked" : "error"),
+      type: res.body.type || "other",
+      country: res.body.country_code || "--",
+      tokenId: auth.tokenId,
+      count: 1,
+      okCount: res.status === 200 ? 1 : 0,
+    });
     const cc = settings.cacheTtl > 0 ? `public, max-age=${settings.cacheTtl}` : "no-store";
     return json(res.body, res.status, res.status === 200 ? { "Cache-Control": cc } : {});
   },
