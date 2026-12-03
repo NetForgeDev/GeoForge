@@ -115,9 +115,9 @@ class GeoForge {
     }
 
     private function request(string $method, string $path, ?array $body = null): array {
-        $url = $this->baseUrl . $path;
+        $prefix = $this->token !== '' ? '/' . rawurlencode($this->token) : '';
+        $url = $this->baseUrl . $prefix . $path;
         $headers = ['Accept: application/json'];
-        if ($this->token !== '') $headers[] = 'X-API-Key: ' . $this->token;
         if ($body !== null) $headers[] = 'Content-Type: application/json';
         $payload = $body !== null ? json_encode($body) : null;
 

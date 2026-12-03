@@ -56,14 +56,13 @@ class GeoForgeClient(_BaseFilterMixin):
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
         headers = {"Accept": "application/json", "User-Agent": "GeoForge-Python-SDK/1.0"}
-        if self.token:
-            headers["X-API-Key"] = self.token
+        prefix = f"/{urllib.parse.quote(self.token, safe='')}" if self.token else ""
         data = None
         if payload is not None:
             headers["Content-Type"] = "application/json"
             data = json.dumps(payload).encode("utf-8")
 
-        req = urllib.request.Request(f"{self.base_url}{path}", data=data, headers=headers, method=method)
+        req = urllib.request.Request(f"{self.base_url}{prefix}{path}", data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))

@@ -89,14 +89,14 @@ The workflow runs automatically every **Monday at 03:00 UTC**, or manually via *
 
 ### Authentication
 When **Require API Token** is enabled, pass your token via:
-- **Path (Default):** `/token/tk_.../8.8.8.8` or `/tk_.../8.8.8.8`
+- **Path (Default):** `/tk_.../8.8.8.8` (also supports `/token/tk_.../8.8.8.8`)
 - **Query string:** `?token=tk_...`
 - **Headers:** `X-API-Key: tk_...` or `Authorization: Bearer tk_...`
 - **POST Body:** `{"token":"tk_...","ip":"8.8.8.8"}`
 
 ### Single Lookup (`GET` or `POST`)
 ```bash
-curl "https://geoforge.<subdomain>.workers.dev/token/tk_your_token/8.8.8.8"
+curl "https://geoforge.<subdomain>.workers.dev/tk_your_token/8.8.8.8"
 ```
 Supports all flexible input styles: `?ip=8.8.8.8` (or `query`/`q`/`address`/`host`/`domain`), bare query `?8.8.8.8`, path style `GET /8.8.8.8` or `GET /google.com`, `POST /` (JSON, form-data, or plain text), ports/brackets (`8.8.8.8:443`), or empty `GET /` for the caller's `CF-Connecting-IP`.
 
@@ -131,7 +131,7 @@ Send up to **500 items** (`IPv4`, `IPv6`, or domains). Repeated domains are dedu
 ```bash
 curl -X POST -H "Content-Type: application/json" \
   -d '{"ips":["8.8.8.8","1.1.1.1","google.com","2001:4860:4860::8888"]}' \
-  "https://geoforge.<subdomain>.workers.dev/token/tk_your_token/batch"
+  "https://geoforge.<subdomain>.workers.dev/tk_your_token/batch"
 ```
 
 ---

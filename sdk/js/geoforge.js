@@ -13,10 +13,10 @@ export class GeoForge {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     const headers = { ...(options.headers || {}) };
-    if (this.token) headers["X-API-Key"] = this.token;
+    const prefix = this.token ? `/${encodeURIComponent(this.token)}` : "";
 
     try {
-      const res = await fetch(`${this.baseUrl}${path}`, {
+      const res = await fetch(`${this.baseUrl}${prefix}${path}`, {
         ...options,
         headers,
         signal: controller.signal,
