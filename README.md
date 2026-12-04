@@ -94,6 +94,8 @@ The workflow runs automatically every **Monday at 03:00 UTC**, or manually via *
 - `deploy_only` — Downloads the latest `.bin` assets from your newest Release and deploys only Worker code changes (no duplicate Release created).
 
 > **Tip (DB-Only Weekly Mode):** To run weekly builds/Releases without deploying to Cloudflare, add a Repository Variable named `WEEKLY_MODE` set to `db_only` under **Settings → Secrets and variables → Actions → Variables**.
+>
+> **Tip (Worker-Only / Upstream Sync Mode):** To skip building CSVs yourself and update your Worker weekly using pre-built databases from `NetForgeDev/GeoForge`, add two Repository Variables: `WEEKLY_MODE` = `deploy_only` and `UPSTREAM_REPO` = `NetForgeDev/GeoForge`.
 
 ---
 
