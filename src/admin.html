@@ -42,6 +42,8 @@
     .header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .mob-logo { display: none; width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0; }
     .mob-only { display: none; }
+    .ae-bar rect { cursor: pointer; transition: fill-opacity .15s; }
+    .ae-bar:hover rect { fill-opacity: 1; stroke: var(--tx); stroke-width: 1; }
     .header-title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .content { padding: 24px; max-width: 1080px; width: 100%; margin: 0 auto; }
 
@@ -126,6 +128,7 @@
       .sidebar { display: none; }
       .mob-logo { display: block; }
       .mob-only { display: inline-flex; }
+      .header-left .badge, .desk-only { display: none; }
       .bottom-nav { display: grid; }
       .header { padding: 0 12px; }
       .content { padding: 14px 12px 84px; }
@@ -349,7 +352,7 @@
     const selectedCountries = new Set();
     const $ = (id) => document.getElementById(id);
     const ADMIN_BASE = location.pathname.replace(/\/+$/, "") || "/admin";
-    const TITLES = { overview: "Overview", playground: "API Playground", tokens: "Apps & Country Access", settings: "Settings & Security" };
+    const TITLES = { overview: "Overview", playground: "API Playground", tokens: "Apps & Tokens", settings: "Settings" };
     const downloadDb = (f) => { location.href = `${ADMIN_BASE}/api/download/${f}`; };
     const copyText = (t, m) => { navigator.clipboard.writeText(t); notify(m || "Copied!"); };
     const notify = (m) => { $("toast").textContent = m; $("toast").classList.remove("hidden"); setTimeout(() => $("toast").classList.add("hidden"), 2500); };
@@ -358,7 +361,7 @@
 
     function applyTheme(theme) {
       document.documentElement.setAttribute("data-theme", theme);
-      $("themeBtn").textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
+      $("themeBtn").innerHTML = theme === "dark" ? '☀️ <span class="desk-only">Light</span>' : '🌙 <span class="desk-only">Dark</span>';
       localStorage.setItem("geoforge_theme", theme);
     }
     function toggleTheme() { applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); }
@@ -670,13 +673,20 @@
         if (d.timeline && d.timeline.length) {
           const chartBox = document.createElement("div"); chartBox.className = "ae-box"; chartBox.style.marginBottom = "14px";
           const maxV = Math.max(...d.timeline.map((p) => p.total), 1);
-          const svgW = 720, svgH = 120, n = d.timeline.length, step = svgW / Math.max(n, 1), barW = Math.max(6, Math.min(28, step * 0.65));
+          const svgW = 720, topPad = 20, barArea = 104, svgH = 148, n = d.timeline.length, step = svgW / Math.max(n, 1), barW = Math.max(8, Math.min(34, step * 0.62));
+          const fmtNum = (v) => (v >= 1000 ? `${(v / 1000).toFixed(1).replace(/\.0$/, "")}k` : String(v));
+          const lblStep = n <= 10 ? 1 : Math.ceil(n / 8);
           const bars = d.timeline.map((p, idx) => {
-            const h = Math.max(3, Math.round((p.total / maxV) * (svgH - 12)));
-            const x = idx * step + (step - barW) / 2, y = svgH - h;
-            return `<rect x="${x.toFixed(1)}" y="${y}" width="${barW.toFixed(1)}" height="${h}" rx="3" fill="#3b82f6" fill-opacity="0.85"><title>${String(p.ts).replace("T"," ").slice(0,16)} UTC — ${p.total} requests (${p.ok} ok)</title></rect>`;
+            const h = Math.max(4, Math.round((p.total / maxV) * barArea));
+            const x = idx * step + (step - barW) / 2, y = topPad + (barArea - h), cx = x + barW / 2;
+            const tsLabel = String(p.ts).replace("T", " ").slice(0, 16);
+            const xTxt = days === 1 ? tsLabel.slice(11, 16) : tsLabel.slice(5, 10);
+            const tip = `${tsLabel} UTC · ${p.total.toLocaleString()} requests (${p.ok.toLocaleString()} ok)`;
+            const valLbl = (n <= 14 || idx % lblStep === 0 || p.total === maxV) ? `<text x="${cx.toFixed(1)}" y="${y - 5}" text-anchor="middle" fill="var(--tx-2)" font-size="10" font-weight="600">${fmtNum(p.total)}</text>` : "";
+            const axisLbl = (idx % lblStep === 0 || idx === n - 1) ? `<text x="${cx.toFixed(1)}" y="${svgH - 4}" text-anchor="middle" fill="var(--tx-3)" font-size="10">${xTxt}</text>` : "";
+            return `<g class="ae-bar" data-tip="${tip}" onmouseenter="if($('aeTip'))$('aeTip').textContent=this.dataset.tip" onclick="if($('aeTip'))$('aeTip').textContent=this.dataset.tip">${valLbl}<rect x="${x.toFixed(1)}" y="${y}" width="${barW.toFixed(1)}" height="${h}" rx="4" fill="#3b82f6" fill-opacity="0.82"><title>${tip}</title></rect>${axisLbl}</g>`;
           }).join("");
-          chartBox.innerHTML = `<div style="font-size:12px;font-weight:600;margin-bottom:8px;">Request Timeline (${days === 1 ? "Hourly" : "Daily"})</div><svg viewBox="0 0 ${svgW} ${svgH}" style="width:100%;height:120px;display:block;">${bars}</svg><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--tx-3);margin-top:4px;"><span>${String(d.timeline[0].ts).slice(0,16).replace("T"," ")}</span><span>${String(d.timeline[d.timeline.length-1].ts).slice(0,16).replace("T"," ")}</span></div>`;
+          chartBox.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;"><span style="font-size:12px;font-weight:600;">Request Timeline (${days === 1 ? "Hourly" : "Daily"})</span><span id="aeTip" style="font-size:11px;color:var(--accent);font-weight:600;">Hover or tap a bar</span></div><svg viewBox="0 0 ${svgW} ${svgH}" style="width:100%;height:155px;display:block;overflow:visible;">${bars}</svg>`;
           body.appendChild(chartBox);
         }
 
