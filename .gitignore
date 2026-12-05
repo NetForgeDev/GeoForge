@@ -3,5 +3,8 @@ node_modules/
 src/*.bin
 src/countries.json
 src/meta.json
+src/asns.json
+src/states.json
+*.zip
 dist/
 wrangler.jsonc

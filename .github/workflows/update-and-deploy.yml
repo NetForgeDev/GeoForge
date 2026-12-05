@@ -31,6 +31,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Python timezone dependency
+        if: ${{ (github.event.inputs.mode || vars.WEEKLY_MODE || 'all') != 'deploy_only' }}
+        run: pip install --quiet timezonefinder
+
       - name: Build binary GeoIP databases
         if: ${{ (github.event.inputs.mode || vars.WEEKLY_MODE || 'all') != 'deploy_only' }}
         run: python scripts/build_db.py
@@ -44,11 +48,16 @@ jobs:
           TAG=$(date -u +%Y.%m.%d)
           zip -j GeoForge.Global-IPv4_IPv6.zip src/db-v4-global.bin src/db-v6-global.bin src/countries.json src/meta.json
           zip -j GeoForge.Iran-IPv4_IPv6.zip dist/db-v4-iran.bin dist/db-v6-iran.bin
-          FILES="GeoForge.Global-IPv4_IPv6.zip GeoForge.Iran-IPv4_IPv6.zip"
+          zip -j GeoForge.Global-Extended.IPv4_IPv6.zip src/db-v4-global.bin src/db-v6-global.bin src/countries.json src/db-v4-asn.bin src/db-v6-asn.bin src/asns.json src/db-v4-state.bin src/states.json src/meta.json
+          FULL_FILES="src/db-v4-global.bin src/db-v6-global.bin src/countries.json src/db-v4-asn.bin src/db-v6-asn.bin src/asns.json src/db-v4-state.bin src/states.json src/meta.json"
+          [ -f "dist/db-v4-city.bin" ] && FULL_FILES="$FULL_FILES dist/db-v4-city.bin dist/cities.json"
+          [ -f "dist/db-v6-city.bin" ] && FULL_FILES="$FULL_FILES dist/db-v6-city.bin"
+          zip -j GeoForge.Full-IPv4_IPv6.zip $FULL_FILES
+          FILES="GeoForge.Global-IPv4_IPv6.zip GeoForge.Iran-IPv4_IPv6.zip GeoForge.Global-Extended.IPv4_IPv6.zip GeoForge.Full-IPv4_IPv6.zip"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" $FILES --clobber
           else
-            gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (GeoForge.Global-IPv4_IPv6.zip + GeoForge.Iran-IPv4_IPv6.zip)."
+            gh release create "$TAG" $FILES --title "GeoForge DB ($DATE_STR)" --notes "Auto-updated on $DATE_STR UTC (Global, Iran, Extended Worker, and Full All-in-One ZIPs)."
           fi
 
       - name: Download latest DB files from Release (deploy_only)
@@ -59,13 +68,13 @@ jobs:
         run: |
           mkdir -p src
           if [ -n "$UPSTREAM_REPO" ]; then
-            echo "Downloading latest DB bundle from upstream: $UPSTREAM_REPO"
-            curl -fsSL "https://github.com/${UPSTREAM_REPO}/releases/latest/download/GeoForge.Global-IPv4_IPv6.zip" -o /tmp/GeoForge.Global-IPv4_IPv6.zip
+            echo "Downloading latest Extended DB bundle from upstream: $UPSTREAM_REPO"
+            curl -fsSL "https://github.com/${UPSTREAM_REPO}/releases/latest/download/GeoForge.Global-Extended.IPv4_IPv6.zip" -o /tmp/GeoForge.Global-Extended.IPv4_IPv6.zip
           else
-            gh release download -p "GeoForge.Global-IPv4_IPv6.zip" -D /tmp --clobber
+            gh release download -p "GeoForge.Global-Extended.IPv4_IPv6.zip" -D /tmp --clobber
           fi
-          unzip -o /tmp/GeoForge.Global-IPv4_IPv6.zip -d src
-          rm -f /tmp/GeoForge.Global-IPv4_IPv6.zip
+          unzip -o /tmp/GeoForge.Global-Extended.IPv4_IPv6.zip -d src
+          rm -f /tmp/GeoForge.Global-Extended.IPv4_IPv6.zip
 
       - name: Prepare wrangler.jsonc and Deploy Worker
         if: ${{ (github.event.inputs.mode || vars.WEEKLY_MODE || 'all') != 'db_only' }}

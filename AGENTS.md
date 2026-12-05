@@ -22,7 +22,7 @@
   - `src/countries.json` — Dictionary `[[iso, name, continent_code, continent_name], ...]`
   - `dist/db-v4-iran.bin` — Big-Endian `!IB2s25s` (32 bytes/row, Iran IPv4 CIDRs for offline tools)
   - `dist/db-v6-iran.bin` — Little-Endian `<QQQQ` (32 bytes/row, Iran IPv6 ranges for offline tools)
-- `.gitignore`: Excludes `src/*.bin`, `src/countries.json`, `src/meta.json`, `dist/`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
+- `.gitignore`: Excludes `src/*.bin`, `src/countries.json`, `src/asns.json`, `src/states.json`, `src/meta.json`, `dist/`, `*.zip`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
 - `wrangler.example.jsonc`: Public template (`REPLACE_WITH_YOUR_KV_NAMESPACE_ID`). CI generates `wrangler.jsonc` dynamically using `secrets.CLOUDFLARE_KV_ID`.
 - `src/geoip.js`: Wraps `.bin` buffers in `Uint32Array` (with `/8` 256-entry jump table) and `BigUint64Array`, parses IPv4/IPv6/`::ffff:` mapped addresses, extracts hostnames from domains/URLs, resolves DNS via Cloudflare DoH with subrequest `budget`, computes emoji flags in 0 bytes, and exports `getCountriesList()`.
 - `src/auth.js`: KV helpers (`cacheTtl: 60` for public API reads, `fresh = true` for admin API reads), default admin password fallback `"0000"`, `SHA-256 + salt` password hashing, auto-generated persistent `sessionSecret` in KV, `HMAC-SHA256` session cookies (`Path=/`), and `normalizeAdminPath()`.
@@ -30,14 +30,14 @@
 - `src/analytics.js`: Writes non-blocking global events to Cloudflare Workers Analytics Engine (`GEOIP_AE` / `geoforge_events`) and queries the Cloudflare SQL API for the Admin dashboard.
 - `src/admin.html`: Self-contained Geist/shadcn + MD3 mobile-first SPA (`lang="en"`), Dark/Light theme toggle, sticky sidebar & mobile bottom nav, inline SVG logo/favicon, Edge & Connection Health + Global Traffic Analytics SVG charts, Playground & Snippets (`cURL`, `JS`, `PHP`, `Python`), Token Manager with visual country picker/editor/regenerator, and Settings with path/password generators.
 - `sdk/`: Zero-dependency drop-in client libraries (`sdk/js/geoforge.js`, `sdk/php/GeoForge.php`, `sdk/python/geoforge.py`) supporting both Worker API mode and offline IPv4/IPv6 `.bin` binary lookup mode (global 12B/40B + `countries.json` and Iran-only 32B `db-v4-iran.bin` / `db-v6-iran.bin`) with country filtering helpers (`isCountry`, `allowOnly`, `isBlocked`).
-- `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC, controlled by vars.WEEKLY_MODE || 'all') and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads `GeoForge.Global-IPv4_IPv6.zip` from the latest Release without creating a new Release; injects `GEOIP_AE` binding only when `vars.ENABLE_ANALYTICS == 'true'`, and supports `vars.UPSTREAM_REPO` in `deploy_only` mode). Publishes dated ZIP bundles (`GeoForge.Global-IPv4_IPv6.zip` + `GeoForge.Iran-IPv4_IPv6.zip`).
+- `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC, controlled by vars.WEEKLY_MODE || 'all') and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads `GeoForge.Global-Extended.IPv4_IPv6.zip` from the latest Release without creating a new Release; injects `GEOIP_AE` binding only when `vars.ENABLE_ANALYTICS == 'true'`, and supports `vars.UPSTREAM_REPO` in `deploy_only` mode). Publishes dated ZIP bundles (`GeoForge.Global-IPv4_IPv6.zip` + `GeoForge.Iran-IPv4_IPv6.zip`).
 
 ## 4. KV Schema (`GEOIP_KV`)
 - `settings`: `{ requireAuth: boolean, allowIpv6: boolean, allowDomainLookup: boolean, cacheTtl: number, adminPath: string, cfAccountId: string, cfAnalyticsToken: string, adminPasswordHash: string, sessionSecret: string }`
 - `tokens`: `{ [id: "tk_..."]: { id, name, note, allowedCountries: string[], expiresAt: string|null, active: boolean, createdAt: string } }`
 
 ## 5. Standard API Contract
-- **Success (`200`):** `{ success: true, ip, query, type: "IPv4"|"IPv6", continent, continent_code, country, country_code, flag }`
+- **Success (`200`):** `{ success: true, ip, query, type: "IPv4"|"IPv6", continent, continent_code, country, country_code, flag, region, timezone, asn, isp, is_datacenter }`
 - **Error (`400|401|403|404`):** `{ success: false, ip, query, type?, message }`
 - **Batch (`POST /batch`):** Accepts `{ ips: string[] }` (max 500 items; max ~48 unique domain DNS lookups). Returns `{ success: true, count, summary: { ips, uniqueDomains, skippedDomains }, results: [...] }`.
 

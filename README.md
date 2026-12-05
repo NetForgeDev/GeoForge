@@ -91,7 +91,7 @@ In your GitHub repository, go to **Settings → Secrets and variables → Action
 The workflow runs automatically every **Monday at 03:00 UTC**, or manually via **Actions → Run workflow**:
 - `all` — Downloads fresh CSVs, builds `.bin` files, publishes a dated Release, and deploys the Worker.
 - `db_only` — Builds `.bin` files and publishes a dated Release without redeploying the Worker.
-- `deploy_only` — Downloads the latest `.bin` assets from your newest Release and deploys only Worker code changes (no duplicate Release created).
+- `deploy_only` — Downloads `GeoForge.Global-Extended.IPv4_IPv6.zip` from the latest Release (or `UPSTREAM_REPO`) and deploys only Worker code changes. Releases also publish `GeoForge.Global-IPv4_IPv6.zip`, `GeoForge.Iran-IPv4_IPv6.zip`, and `GeoForge.Full-IPv4_IPv6.zip` (with full City & Lat/Lon).
 
 > **Tip (DB-Only Weekly Mode):** To run weekly builds/Releases without deploying to Cloudflare, add a Repository Variable named `WEEKLY_MODE` set to `db_only` under **Settings → Secrets and variables → Actions → Variables**.
 >
@@ -125,7 +125,12 @@ Supports all flexible input styles: `?ip=8.8.8.8` (or `query`/`q`/`address`/`hos
   "continent_code": "NA",
   "country": "United States",
   "country_code": "US",
-  "flag": "🇺🇸"
+  "flag": "🇺🇸",
+  "region": "California",
+  "timezone": "America/Los_Angeles",
+  "asn": "AS15169",
+  "isp": "Google LLC",
+  "is_datacenter": true
 }
 ```
 

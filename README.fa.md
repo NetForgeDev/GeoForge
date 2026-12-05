@@ -91,7 +91,7 @@
 اکشن علاوه بر اجرای خودکار هفتگی (دوشنبه‌ها ساعت 03:00 UTC)، سه حالت دستی دارد:
 - **`all`** — ساخت دیتابیس، انتشار Release تاریخ‌دار و دیپلوی ورکر.
 - **`db_only`** — فقط ساخت فایل‌های `.bin` و آپلود در Releases (بدون دیپلوی ورکر).
-- **`deploy_only`** — دانلود باینری‌ها از آخرین Release موجود و آپدیت کد ورکر (بدون ساخت ریلیز جدید).
+- **`deploy_only`** — دانلود `GeoForge.Global-Extended.IPv4_IPv6.zip` از آخرین Release (یا `UPSTREAM_REPO`) و آپدیت ورکر. در Releases همچنین پکیج‌های `GeoForge.Global-IPv4_IPv6.zip`، `GeoForge.Iran-IPv4_IPv6.zip` و پکیج کامل `GeoForge.Full-IPv4_IPv6.zip` (شامل شهر و مختصات) منتشر می‌شوند.
 
 > **نکته (فقط ساخت دیتابیس در اجرای هفتگی):** اگر می‌خواهید کرون هفتگی فقط فایل‌های `.bin` و Release را بسازد و به کلودفلر دیپلوی نکند، در مسیر **Settings ← Secrets and variables ← Actions ← Variables** یک متغیر به نام `WEEKLY_MODE` با مقدار `db_only` اضافه کنید.
 >
@@ -125,7 +125,12 @@ curl "https://geoforge.<subdomain>.workers.dev/tk_your_token/8.8.8.8"
   "continent_code": "NA",
   "country": "United States",
   "country_code": "US",
-  "flag": "🇺🇸"
+  "flag": "🇺🇸",
+  "region": "California",
+  "timezone": "America/Los_Angeles",
+  "asn": "AS15169",
+  "isp": "Google LLC",
+  "is_datacenter": true
 }
 ```
 

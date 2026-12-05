@@ -223,7 +223,12 @@
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button class="btn sec" onclick="downloadDb('db-v4-global.bin')">db-v4-global.bin</button>
               <button class="btn sec" onclick="downloadDb('db-v6-global.bin')">db-v6-global.bin</button>
+              <button class="btn sec" onclick="downloadDb('db-v4-asn.bin')">db-v4-asn.bin</button>
+              <button class="btn sec" onclick="downloadDb('db-v6-asn.bin')">db-v6-asn.bin</button>
+              <button class="btn sec" onclick="downloadDb('db-v4-state.bin')">db-v4-state.bin</button>
               <button class="btn sec" onclick="downloadDb('countries.json')">countries.json</button>
+              <button class="btn sec" onclick="downloadDb('asns.json')">asns.json</button>
+              <button class="btn sec" onclick="downloadDb('states.json')">states.json</button>
             </div>
           </div>
         </section>
@@ -398,8 +403,8 @@
       $("statsGrid").innerHTML = "";
       addStat($("statsGrid"), "IPv4 Global Ranges", stats.v4GlobalCount.toLocaleString(), `${stats.sizesKB.v4Global.toLocaleString()} KB in Edge RAM`);
       addStat($("statsGrid"), "IPv6 Global Ranges", stats.v6GlobalCount.toLocaleString(), `${stats.sizesKB.v6Global.toLocaleString()} KB in Edge RAM`);
-      addStat($("statsGrid"), "Countries & Regions", stats.countriesCount.toLocaleString(), "Zero-byte emoji flags");
-      addStat($("statsGrid"), "App Tokens", `${tokens.filter((t) => t.active).length} / ${tokens.length}`, settings.requireAuth ? "Auth Required" : "Public Mode");
+      addStat($("statsGrid"), "ASN / ISP Ranges", `${((stats.v4AsnCount || 0) + (stats.v6AsnCount || 0)).toLocaleString()}`, `${(stats.asnsCount || 0).toLocaleString()} orgs · ${((stats.sizesKB.v4Asn || 0) + (stats.sizesKB.v6Asn || 0)).toLocaleString()} KB`);
+      addStat($("statsGrid"), "Regions & Tokens", `${(stats.statesCount || 0).toLocaleString()} / ${tokens.filter((t) => t.active).length}/${tokens.length}`, `${(stats.sizesKB.v4State || 0).toLocaleString()} KB state DB · ${settings.requireAuth ? "Auth" : "Public"}`);
 
       $("healthGrid").innerHTML = "";
       addStat($("healthGrid"), "Your Connection", `${connection?.flag || "🌐"} ${connection?.country || "Unknown"}`, `IP: ${connection?.ip || "-"}`);
@@ -549,8 +554,15 @@
         const h = document.createElement("div"); h.style.cssText = "font-size:16px;font-weight:700;";
         h.textContent = `${d.country || "Unknown"} (${d.country_code || "--"})`;
         const sub = document.createElement("div"); sub.style.cssText = "color:var(--tx-2);font-size:12px;margin-top:3px;overflow-wrap:anywhere;";
-        sub.textContent = `IP: ${d.ip} · ${d.type} · Continent: ${d.continent || "N/A"} (${d.continent_code || "--"})`;
-        info.append(h, sub); hero.append(fl, info); hero.classList.remove("hidden");
+        const extra = [d.region, d.timezone, d.asn ? `${d.asn}${d.isp ? " · " + d.isp : ""}` : d.isp].filter(Boolean).join(" · ");
+        sub.textContent = `IP: ${d.ip} · ${d.type} · ${d.continent || "N/A"}${extra ? " · " + extra : ""}`;
+        info.append(h, sub);
+        if (d.is_datacenter !== null && d.is_datacenter !== undefined) {
+          const dc = document.createElement("span"); dc.className = `badge ${d.is_datacenter ? "warn" : "ok"}`; dc.style.marginTop = "6px";
+          dc.textContent = d.is_datacenter ? "Datacenter / Hosting" : "ISP / Residential";
+          info.appendChild(dc);
+        }
+        hero.append(fl, info); hero.classList.remove("hidden");
       } else { hero.classList.add("hidden"); }
       updateSnippets();
     }
@@ -573,7 +585,7 @@
       const box = $("batchResults"); box.innerHTML = "";
       (data.results || []).forEach((row) => {
         const item = document.createElement("div"); item.className = "batch-row";
-        [row.flag || "🌐", row.ip ? `${row.query}${row.query !== row.ip ? " → " + row.ip : ""}` : (row.query || "-"), row.type || "-", row.country || row.message || "-", row.continent || "-"].forEach((val) => {
+        [row.flag || "🌐", row.ip ? `${row.query}${row.query !== row.ip ? " → " + row.ip : ""}` : (row.query || "-"), row.type || "-", row.country || row.message || "-", [row.region, row.isp].filter(Boolean).join(" · ") || row.continent || "-"].forEach((val) => {
           const d = document.createElement("div"); d.style.overflowWrap = "anywhere"; d.textContent = val; item.appendChild(d);
         });
         box.appendChild(item);
