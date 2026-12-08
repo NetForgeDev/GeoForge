@@ -3,6 +3,8 @@ import { getSettings, getTokens, hashPassword, normalizeAdminPath, randomHex, sa
 import { extractHostname, getCountriesList, getDbStats, getDownloadableFile, ipv4ToUint32, ipv6ToPair, lookupV4, lookupV6, resolveDomain } from "./geoip.js";
 import { queryAnalytics, recordUsage } from "./analytics.js";
 
+const VALID_FIELDS = new Set(["country", "country_code", "continent", "continent_code", "flag", "region", "timezone", "asn", "isp", "is_datacenter"]);
+
 function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body, null, 2), {
     status,
@@ -28,8 +30,6 @@ function parseCountries(raw) {
   const arr = Array.isArray(raw) ? raw : String(raw || "").split(",");
   return [...new Set(arr.map((s) => String(s).trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)))];
 }
-
-const VALID_FIELDS = new Set(["country", "country_code", "continent", "continent_code", "flag", "region", "timezone", "asn", "isp", "is_datacenter"]);
 
 function parseFields(raw) {
   const arr = Array.isArray(raw) ? raw : String(raw || "").split(",");
@@ -396,7 +396,7 @@ export default {
       if (path.startsWith(`${adminBase}/api/`)) return handleAdminApi(request, env, url, url.protocol === "https:", adminBase);
     }
 
-      const batchRes = await runBatch(postData.ips, settings, auth.allowedCountries, auth.allowedFields);
+    const settings = await getSettings(env);
     const postData = request.method === "POST" ? await readPostInput(request, effectivePath === "/batch") : null;
     if (postData?.mode === "error") return json({ success: false, message: postData.message }, 400);
 
@@ -408,7 +408,7 @@ export default {
 
     if (postData?.mode === "batch") {
       if (!postData.ips.length) return json({ success: false, message: "Provide an 'ips' array or lines (max 500)" }, 400);
-      const batchRes = await runBatch(postData.ips, settings, auth.allowedCountries);
+      const batchRes = await runBatch(postData.ips, settings, auth.allowedCountries, auth.allowedFields);
       const okCount = batchRes.results.filter((r) => r.success).length;
       recordUsage(env, request, { status: "batch", type: "batch", country: "batch", tokenId: auth.tokenId, count: batchRes.count, okCount });
       return json(batchRes);
