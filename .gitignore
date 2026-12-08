@@ -1,10 +1,7 @@
 node_modules/
 .wrangler/
 src/*.bin
-src/countries.json
-src/meta.json
-src/asns.json
-src/states.json
+src/*.json
 *.zip
 dist/
 wrangler.jsonc

@@ -1,386 +1,216 @@
 import csv
 from datetime import datetime, timezone
-import gzip
-import io
 import ipaddress
 import json
 import os
-import struct
-import time
-import urllib.request
+import shutil
+from sources import CITY4_SOURCES, CITY6_SOURCES, load_asn_pair, load_ipv4, load_ipv6, make_source_info, merge_ranges, open_text_stream
 from tz_map import resolve_tz
-
-IPV4_SOURCES = [
-    ("cidr", "https://raw.githubusercontent.com/datasets/geoip2-ipv4/main/data/geoip2-ipv4.csv"),
-    ("cidr", "https://datahub.io/core/geoip2-ipv4/_r/-/data/geoip2-ipv4.csv"),
-    ("range", "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv4.csv"),
-    ("range", "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-country/dbip-country-ipv4.csv"),
-]
-IPV6_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-country/dbip-country-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/user-country/user-country-ipv6.csv",
-]
-ASN4_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/asn/asn-ipv4.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-asn/geolite2-asn-ipv4.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-asn/dbip-asn-ipv4.csv",
-]
-ASN6_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/asn/asn-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-asn/geolite2-asn-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-asn/dbip-asn-ipv6.csv",
-]
-CITY4_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-city/dbip-city-ipv4.csv.gz",
-    "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv4.csv.gz",
-]
-CITY6_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-city/dbip-city-ipv6.csv.gz",
-    "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv6.csv.gz",
-]
-MASK64 = (1 << 64) - 1
+from v3_format import MAX_V4, MAX_V6, build_partition, clip_ranges_to_mask, compact_dict, write_build_reports, write_column, write_inverted_index, write_ranges_v4, write_ranges_v6
 
 root_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-src_dir, dist_dir = os.path.join(root_dir, "src"), os.path.join(root_dir, "dist")
-os.makedirs(src_dir, exist_ok=True)
-os.makedirs(dist_dir, exist_ok=True)
+src_dir = os.path.join(root_dir, "src")
+dist_dir = os.path.join(root_dir, "dist")
+global_dir = os.path.join(dist_dir, "global")
+iran_dir = os.path.join(dist_dir, "iran")
+for d in (src_dir, dist_dir, global_dir, iran_dir):
+    os.makedirs(d, exist_ok=True)
 
 
-def download_bytes(url, retries=3):
-    last_err = None
-    for attempt in range(1, retries + 1):
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoForge-Builder/2.1"})
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                return resp.read()
-        except Exception as err:
-            last_err = err
-            if attempt < retries:
-                time.sleep(attempt * 3)
-    raise last_err
-
-
-def open_text_stream(url):
-    raw = download_bytes(url)
-    if url.endswith(".gz"):
-        return io.TextIOWrapper(gzip.GzipFile(fileobj=io.BytesIO(raw)), encoding="utf-8", errors="replace")
-    return io.StringIO(raw.decode("utf-8", errors="replace"))
-
-
-def merge_ranges(ranges):
-    ranges.sort(key=lambda x: (x[0], x[1]))
-    merged = []
-    for start, end, cid in ranges:
-        if merged and merged[-1][2] == cid and start <= merged[-1][1] + 1:
-            merged[-1][1] = max(merged[-1][1], end)
-        else:
-            merged.append([start, end, cid])
-    return merged
-
-
-def source_label(url):
-    parts = url.split("/")
-    if "github.com" in url and len(parts) >= 5:
-        repo = f"{parts[3]}/{parts[4]}"
-        if "sapics/ip-location-db" in repo and len(parts) >= 7:
-            return f"{repo} ({parts[6]})"
-        return repo
-    if "datahub.io" in url and len(parts) >= 5:
-        return f"datahub.io/{parts[3]}/{parts[4]}"
-    return parts[2] if "://" in url else url
-
-
-def get_cid(countries, country_map, iso_to_cid, iso, name, cont_code="", cont_name=""):
-    key = (iso, name, cont_code, cont_name)
-    if key not in country_map:
-        cid = len(countries)
-        country_map[key] = cid
-        countries.append([iso, name, cont_code, cont_name])
-        if iso and iso not in iso_to_cid:
-            iso_to_cid[iso] = cid
-        return cid
-    return country_map[key]
-
-
-def load_ipv4():
-    for fmt, url in IPV4_SOURCES:
-        try:
-            print(f"Trying IPv4 ({fmt}): {url}")
-            stream = open_text_stream(url)
-            countries, country_map = [["", "Unknown", "", ""]], {("", "Unknown", "", ""): 0}
-            iso_to_cid, ranges, iran_cidrs = {}, [], []
-            if fmt == "cidr":
-                for row in csv.DictReader(stream):
-                    net_str = (row.get("network") or "").strip()
-                    cc, cn = (row.get("continent_code") or "").strip(), (row.get("continent_name") or "").strip()
-                    iso, name = (row.get("country_iso_code") or "").strip().upper(), (row.get("country_name") or "").strip()
-                    if not net_str or (not iso and not cc):
-                        continue
-                    try:
-                        net = ipaddress.IPv4Network(net_str, strict=False)
-                        s, e = int(net.network_address), int(net.broadcast_address)
-                    except ValueError:
-                        continue
-                    cid = get_cid(countries, country_map, iso_to_cid, iso, name, cc, cn)
-                    ranges.append((s, e, cid))
-                    if iso == "IR":
-                        iran_cidrs.append((s, net.prefixlen))
-            else:
-                for row in csv.reader(stream):
-                    if len(row) < 3:
-                        continue
-                    s_str, e_str, iso = row[0].strip(), row[1].strip(), row[2].strip().upper()
-                    if not s_str or not e_str or not iso:
-                        continue
-                    try:
-                        s_a, e_a = ipaddress.IPv4Address(s_str), ipaddress.IPv4Address(e_str)
-                    except ValueError:
-                        continue
-                    cid = get_cid(countries, country_map, iso_to_cid, iso, "Iran" if iso == "IR" else iso)
-                    ranges.append((int(s_a), int(e_a), cid))
-                    if iso == "IR":
-                        for net in ipaddress.summarize_address_range(s_a, e_a):
-                            iran_cidrs.append((int(net.network_address), net.prefixlen))
-            if len(ranges) < 50000:
-                raise RuntimeError(f"Too few IPv4 rows: {len(ranges)}")
-            return ranges, iran_cidrs, countries, country_map, iso_to_cid, url
-        except Exception as err:
-            print(f"IPv4 source failed ({url}): {err}")
-    raise RuntimeError("All IPv4 sources failed.")
-
-
-def load_ipv6(countries, country_map, iso_to_cid):
-    for url in IPV6_SOURCES:
-        try:
-            print(f"Trying IPv6: {url}")
-            c_cp, cm_cp, i2c_cp, ranges = list(countries), dict(country_map), dict(iso_to_cid), []
-            for row in csv.reader(open_text_stream(url)):
-                if len(row) < 3:
-                    continue
-                s_str, e_str, iso = row[0].strip(), row[1].strip(), row[2].strip().upper()
-                if not s_str or not e_str or not iso:
-                    continue
-                try:
-                    s_i, e_i = int(ipaddress.IPv6Address(s_str)), int(ipaddress.IPv6Address(e_str))
-                except ValueError:
-                    continue
-                cid = i2c_cp.get(iso) or get_cid(c_cp, cm_cp, i2c_cp, iso, iso)
-                ranges.append((s_i, e_i, cid))
-            if len(ranges) < 10000:
-                raise RuntimeError(f"Too few IPv6 rows: {len(ranges)}")
-            return ranges, c_cp, i2c_cp, url
-        except Exception as err:
-            print(f"IPv6 source failed ({url}): {err}")
-    raise RuntimeError("All IPv6 sources failed.")
-
-
-def load_asn_pair():
-    asns, asn_map = ["0\tUnknown"], {("0", "Unknown"): 0}
-    def parse_asn(sources, is_v6):
-        for url in sources:
-            try:
-                print(f"Trying ASN {'v6' if is_v6 else 'v4'}: {url}")
-                a_cp, am_cp, ranges = list(asns), dict(asn_map), []
-                cls = ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address
-                for row in csv.reader(open_text_stream(url)):
-                    if len(row) < 4:
-                        continue
-                    s_str, e_str = row[0].strip(), row[1].strip()
-                    num = row[2].strip().lstrip("ASas") or "0"
-                    org = row[3].strip().replace("\t", " ") or "Unknown"
-                    try:
-                        s_i, e_i = int(cls(s_str)), int(cls(e_str))
-                    except ValueError:
-                        continue
-                    k = (num, org)
-                    if k not in am_cp:
-                        am_cp[k] = len(a_cp)
-                        a_cp.append(f"{num}\t{org}")
-                    ranges.append((s_i, e_i, am_cp[k]))
-                if len(ranges) < 10000:
-                    raise RuntimeError(f"Too few ASN rows: {len(ranges)}")
-                return ranges, a_cp, am_cp, url
-            except Exception as err:
-                print(f"ASN source failed ({url}): {err}")
-        return None
-    r4 = parse_asn(ASN4_SOURCES, False)
-    if not r4:
-        return [], [], asns, ""
-    v4_ranges, asns, asn_map, url4 = r4
-    r6 = parse_asn(ASN6_SOURCES, True)
-    v6_ranges = r6[0] if r6 else []
-    if r6:
-        asns = r6[1]
-    return merge_ranges(v4_ranges), merge_ranges(v6_ranges), asns, url4
-
-
-def build_state_and_city():
+def load_city_and_state():
     states, state_map, state_tz = ["||"], {("", ""): 0}, {}
     cities, city_map = ["|||||"], {("", "", "", "", ""): 0}
-    state_ranges, city4_count, city6_count, city_url = [], 0, 0, ""
+    state_ranges, c4_starts, c4_vals, ir_c4 = [], [], [], []
+    c6_starts, c6_vals, ir_c6 = [], [], []
+    city4_src = city6_src = None
 
-    for url in CITY4_SOURCES:
+    for idx, url in enumerate(CITY4_SOURCES, 1):
         try:
             print(f"Trying City IPv4: {url}")
-            stream = open_text_stream(url)
-            city_bin_path = os.path.join(dist_dir, "db-v4-city.bin")
-            prev = None
-            with open(city_bin_path, "wb") as cf:
-                for row in csv.reader(stream):
-                    if len(row) < 9:
-                        continue
-                    s_str, e_str, iso = row[0].strip(), row[1].strip(), row[2].strip().upper()
-                    st = row[3].strip().replace("|", " ")
-                    ct = row[5].strip().replace("|", " ")
-                    lat_s, lon_s = row[7].strip(), row[8].strip()
-                    tz_raw = row[9].strip() if len(row) > 9 else ""
-                    if not s_str or not e_str or not iso:
-                        continue
-                    try:
-                        s_i, e_i = int(ipaddress.IPv4Address(s_str)), int(ipaddress.IPv4Address(e_str))
-                    except ValueError:
-                        continue
-                    sk = (iso, st)
-                    if sk not in state_map:
-                        tz = tz_raw or state_tz.get(sk) or resolve_tz(iso, lat_s or None, lon_s or None)
-                        state_tz[sk] = tz
-                        state_map[sk] = len(states)
-                        states.append(f"{iso}|{st}|{tz}")
-                    state_ranges.append((s_i, e_i, state_map[sk]))
+            prev_e = -1
+            st_r, s4, v4, ir4 = [], [], [], []
+            for row in csv.reader(open_text_stream(url)):
+                if len(row) < 9:
+                    continue
+                s_s, e_s, iso = row[0].strip(), row[1].strip(), row[2].strip().upper()
+                st, ct = row[3].strip().replace("|", " "), row[5].strip().replace("|", " ")
+                lat_s, lon_s = row[7].strip(), row[8].strip()
+                tz_raw = row[9].strip() if len(row) > 9 else ""
+                if not s_s or not e_s or not iso:
+                    continue
+                try:
+                    s_i, e_i = int(ipaddress.IPv4Address(s_s)), int(ipaddress.IPv4Address(e_s))
+                except ValueError:
+                    continue
+                sk = (iso, st)
+                if sk not in state_map:
+                    tz = tz_raw or state_tz.get(sk) or resolve_tz(iso, lat_s or None, lon_s or None)
+                    state_tz[sk] = tz
+                    state_map[sk] = len(states)
+                    states.append(f"{iso}|{st}|{tz}")
+                st_r.append((s_i, e_i, state_map[sk]))
 
-                    ck = (iso, st, ct, lat_s, lon_s)
-                    if ck not in city_map:
-                        tz_c = tz_raw or resolve_tz(iso, lat_s or None, lon_s or None) or state_tz.get(sk, "")
-                        city_map[ck] = len(cities)
-                        cities.append(f"{iso}|{st}|{ct}|{lat_s}|{lon_s}|{tz_c}")
-                    cid = city_map[ck]
-                    if prev and prev[2] == cid and s_i <= prev[1] + 1:
-                        prev[1] = max(prev[1], e_i)
-                    else:
-                        if prev:
-                            cf.write(struct.pack("<III", *prev))
-                            city4_count += 1
-                        prev = [s_i, e_i, cid]
-                if prev:
-                    cf.write(struct.pack("<III", *prev))
-                    city4_count += 1
-            if city4_count < 100000:
-                raise RuntimeError(f"Too few City v4 rows: {city4_count}")
-            city_url = url
+                ck = (iso, st, ct, lat_s, lon_s)
+                if ck not in city_map:
+                    tz_c = tz_raw or resolve_tz(iso, lat_s or None, lon_s or None) or state_tz.get(sk, "")
+                    city_map[ck] = len(cities)
+                    cities.append(f"{iso}|{st}|{ct}|{lat_s}|{lon_s}|{tz_c}")
+                cid = city_map[ck]
+                if iso == "IR":
+                    ir4.append((s_i, e_i, cid))
+                if s_i <= prev_e:
+                    s_i = prev_e + 1
+                if s_i > e_i:
+                    continue
+                if s_i > prev_e + 1 and (not s4 or v4[-1] != 0):
+                    s4.append(prev_e + 1); v4.append(0)
+                if not s4 or v4[-1] != cid:
+                    s4.append(s_i); v4.append(cid)
+                prev_e = e_i
+            if s4 and prev_e < MAX_V4 and v4[-1] != 0:
+                s4.append(prev_e + 1); v4.append(0)
+            if len(s4) < 100000:
+                raise RuntimeError(f"Too few City v4 rows: {len(s4)}")
+            state_ranges, c4_starts, c4_vals, ir_c4 = merge_ranges(st_r), s4, v4, merge_ranges(ir4)
+            city4_src = make_source_info(url, idx)
             break
         except Exception as err:
             print(f"City IPv4 failed ({url}): {err}")
-            state_ranges, city4_count = [], 0
 
-    if city_url:
-        for url in CITY6_SOURCES:
+    if city4_src:
+        for idx, url in enumerate(CITY6_SOURCES, 1):
             try:
                 print(f"Trying City IPv6: {url}")
-                prev = None
-                with open(os.path.join(dist_dir, "db-v6-city.bin"), "wb") as cf6:
-                    for row in csv.reader(open_text_stream(url)):
-                        if len(row) < 9:
-                            continue
-                        s_str, e_str, iso = row[0].strip(), row[1].strip(), row[2].strip().upper()
-                        st, ct = row[3].strip().replace("|", " "), row[5].strip().replace("|", " ")
-                        lat_s, lon_s = row[7].strip(), row[8].strip()
-                        tz_raw = row[9].strip() if len(row) > 9 else ""
-                        try:
-                            s_i, e_i = int(ipaddress.IPv6Address(s_str)), int(ipaddress.IPv6Address(e_str))
-                        except ValueError:
-                            continue
-                        ck = (iso, st, ct, lat_s, lon_s)
-                        if ck not in city_map:
-                            tz_c = tz_raw or resolve_tz(iso, lat_s or None, lon_s or None) or state_tz.get((iso, st), "")
-                            city_map[ck] = len(cities)
-                            cities.append(f"{iso}|{st}|{ct}|{lat_s}|{lon_s}|{tz_c}")
-                        cid = city_map[ck]
-                        if prev and prev[2] == cid and s_i <= prev[1] + 1:
-                            prev[1] = max(prev[1], e_i)
-                        else:
-                            if prev:
-                                s, e, c_id = prev
-                                cf6.write(struct.pack("<QQQQQ", s >> 64, s & MASK64, e >> 64, e & MASK64, c_id))
-                                city6_count += 1
-                            prev = [s_i, e_i, cid]
-                    if prev:
-                        s, e, c_id = prev
-                        cf6.write(struct.pack("<QQQQQ", s >> 64, s & MASK64, e >> 64, e & MASK64, c_id))
-                        city6_count += 1
+                prev_e, s6, v6, ir6 = -1, [], [], []
+                for row in csv.reader(open_text_stream(url)):
+                    if len(row) < 9:
+                        continue
+                    s_s, e_s, iso = row[0].strip(), row[1].strip(), row[2].strip().upper()
+                    st, ct = row[3].strip().replace("|", " "), row[5].strip().replace("|", " ")
+                    lat_s, lon_s = row[7].strip(), row[8].strip()
+                    tz_raw = row[9].strip() if len(row) > 9 else ""
+                    try:
+                        s_i, e_i = int(ipaddress.IPv6Address(s_s)), int(ipaddress.IPv6Address(e_s))
+                    except ValueError:
+                        continue
+                    ck = (iso, st, ct, lat_s, lon_s)
+                    if ck not in city_map:
+                        tz_c = tz_raw or resolve_tz(iso, lat_s or None, lon_s or None) or state_tz.get((iso, st), "")
+                        city_map[ck] = len(cities)
+                        cities.append(f"{iso}|{st}|{ct}|{lat_s}|{lon_s}|{tz_c}")
+                    cid = city_map[ck]
+                    if iso == "IR":
+                        ir6.append((s_i, e_i, cid))
+                    if s_i <= prev_e:
+                        s_i = prev_e + 1
+                    if s_i > e_i:
+                        continue
+                    if s_i > prev_e + 1 and (not s6 or v6[-1] != 0):
+                        s6.append(prev_e + 1); v6.append(0)
+                    if not s6 or v6[-1] != cid:
+                        s6.append(s_i); v6.append(cid)
+                    prev_e = e_i
+                if s6 and prev_e < MAX_V6 and v6[-1] != 0:
+                    s6.append(prev_e + 1); v6.append(0)
+                c6_starts, c6_vals, ir_c6 = s6, v6, merge_ranges(ir6)
+                city6_src = make_source_info(url, idx)
                 break
             except Exception as err:
                 print(f"City IPv6 failed ({url}): {err}")
 
-    if city_url:
-        with open(os.path.join(dist_dir, "cities.json"), "w", encoding="utf-8") as f:
-            json.dump(cities, f, ensure_ascii=False, separators=(",", ":"))
-    return merge_ranges(state_ranges) if state_ranges else [], states, city_url, city4_count, city6_count
+    return state_ranges, states, cities, (c4_starts, c4_vals), (c6_starts, c6_vals), ir_c4, ir_c6, city4_src, city6_src
+
+
+def write_v3_bundle(out_dir, title, updated_at, sources_meta, v4_layers, v6_layers, c4_part, c6_part, dicts, meta):
+    v4_starts, v4_cols = build_partition(v4_layers, MAX_V4)
+    v6_starts, v6_cols = build_partition(v6_layers, MAX_V6)
+    write_ranges_v4(os.path.join(out_dir, "v4-ranges.bin"), v4_starts)
+    write_column(os.path.join(out_dir, "v4-country.bin"), v4_cols[0], 2)
+    write_column(os.path.join(out_dir, "v4-asn.bin"), v4_cols[1], 3)
+    write_column(os.path.join(out_dir, "v4-state.bin"), v4_cols[2], 2)
+    write_ranges_v6(os.path.join(out_dir, "v6-ranges.bin"), v6_starts)
+    write_column(os.path.join(out_dir, "v6-country.bin"), v6_cols[0], 2)
+    write_column(os.path.join(out_dir, "v6-asn.bin"), v6_cols[1], 3)
+
+    sp_v4c = write_inverted_index(os.path.join(out_dir, "v4-country.idx.bin"), v4_cols[0], len(dicts["countries"]))
+    sp_v4a = write_inverted_index(os.path.join(out_dir, "v4-asn.idx.bin"), v4_cols[1], len(dicts["asns"]))
+    sp_v4s = write_inverted_index(os.path.join(out_dir, "v4-state.idx.bin"), v4_cols[2], len(dicts["states"]))
+    sp_v6c = write_inverted_index(os.path.join(out_dir, "v6-country.idx.bin"), v6_cols[0], len(dicts["countries"]))
+    sp_v6a = write_inverted_index(os.path.join(out_dir, "v6-asn.idx.bin"), v6_cols[1], len(dicts["asns"]))
+
+    rows = [
+        ("v4-ranges.bin", "IPv4 Master Start Ranges", "GFR4 (4B)", len(v4_starts)),
+        ("v4-country.bin", "IPv4 Country Column", "GFC3 (2B)", len(v4_starts)),
+        ("v4-asn.bin", "IPv4 ASN/ISP Column", "GFC3 (3B)", len(v4_starts)),
+        ("v4-state.bin", "IPv4 State/TZ Column", "GFC3 (2B)", len(v4_starts)),
+        ("v6-ranges.bin", "IPv6 Master Start Ranges", "GFR6 (16B)", len(v6_starts)),
+        ("v6-country.bin", "IPv6 Country Column", "GFC3 (2B)", len(v6_starts)),
+        ("v6-asn.bin", "IPv6 ASN/ISP Column", "GFC3 (3B)", len(v6_starts)),
+        ("v4-country.idx.bin", "Reverse Index: IPv4 Country", "GFI3 CSR", sp_v4c),
+        ("v4-asn.idx.bin", "Reverse Index: IPv4 ASN", "GFI3 CSR", sp_v4a),
+        ("v4-state.idx.bin", "Reverse Index: IPv4 State/TZ", "GFI3 CSR", sp_v4s),
+        ("v6-country.idx.bin", "Reverse Index: IPv6 Country", "GFI3 CSR", sp_v6c),
+        ("v6-asn.idx.bin", "Reverse Index: IPv6 ASN", "GFI3 CSR", sp_v6a),
+    ]
+    if c4_part[0]:
+        write_ranges_v4(os.path.join(out_dir, "v4-city-ranges.bin"), c4_part[0])
+        write_column(os.path.join(out_dir, "v4-city.bin"), c4_part[1], 3)
+        sp_c4 = write_inverted_index(os.path.join(out_dir, "v4-city.idx.bin"), c4_part[1], len(dicts["cities"]))
+        rows += [("v4-city-ranges.bin", "IPv4 City Start Ranges", "GFR4 (4B)", len(c4_part[0])), ("v4-city.bin", "IPv4 City Column", "GFC3 (3B)", len(c4_part[0])), ("v4-city.idx.bin", "Reverse Index: IPv4 City", "GFI3 CSR", sp_c4)]
+    if c6_part[0]:
+        write_ranges_v6(os.path.join(out_dir, "v6-city-ranges.bin"), c6_part[0])
+        write_column(os.path.join(out_dir, "v6-city.bin"), c6_part[1], 3)
+        sp_c6 = write_inverted_index(os.path.join(out_dir, "v6-city.idx.bin"), c6_part[1], len(dicts["cities"]))
+        rows += [("v6-city-ranges.bin", "IPv6 City Start Ranges", "GFR6 (16B)", len(c6_part[0])), ("v6-city.bin", "IPv6 City Column", "GFC3 (3B)", len(c6_part[0])), ("v6-city.idx.bin", "Reverse Index: IPv6 City", "GFI3 CSR", sp_c6)]
+
+    with open(os.path.join(out_dir, "dict.json"), "w", encoding="utf-8") as f:
+        json.dump({"countries": dicts["countries"], "asns": dicts["asns"], "states": dicts["states"]}, f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out_dir, "cities.json"), "w", encoding="utf-8") as f:
+        json.dump(dicts["cities"], f, ensure_ascii=False, separators=(",", ":"))
+    with open(os.path.join(out_dir, "meta.json"), "w", encoding="utf-8") as f:
+        json.dump(meta, f, separators=(",", ":"))
+    rows += [("dict.json", "Countries, ASNs & States Dictionary", "JSON", len(dicts["asns"])), ("cities.json", "Cities & Coordinates Dictionary", "JSON", len(dicts["cities"])), ("meta.json", "Build Metadata", "JSON", 1)]
+    return write_build_reports(out_dir, title, updated_at, sources_meta, rows)
 
 
 def build():
-    v4_ranges, v4_iran_cidrs, countries, country_map, iso_to_cid, v4_url = load_ipv4()
-    v6_ranges, countries, iso_to_cid, v6_url = load_ipv6(countries, country_map, iso_to_cid)
-    asn4, asn6, asns, asn_url = load_asn_pair()
-    state4, states, city_url, city4_cnt, city6_cnt = build_state_and_city()
+    updated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    v4_r, _, countries, cmap, iso_to_cid, v4_src = load_ipv4()
+    v6_r, countries, iso_to_cid, v6_src = load_ipv6(countries, cmap, iso_to_cid)
+    asn4, asn6, asns, asn_src = load_asn_pair()
+    state4, states, cities, c4_part, c6_part, ir_c4, ir_c6, c4_src, c6_src = load_city_and_state()
+    v4_c, v6_c = merge_ranges(v4_r), merge_ranges(v6_r)
 
-    v4_merged = merge_ranges(v4_ranges)
-    with open(os.path.join(src_dir, "db-v4-global.bin"), "wb") as f:
-        for s, e, cid in v4_merged:
-            f.write(struct.pack("<III", s, e, cid))
-
-    v4_iran_cidrs.sort(key=lambda x: x[0])
-    with open(os.path.join(dist_dir, "db-v4-iran.bin"), "wb") as f:
-        for ip_int, prefix in v4_iran_cidrs:
-            f.write(struct.pack("!IB2s25s", ip_int, prefix, b"IR", b"Iran".ljust(25, b"\0")))
-
-    v6_merged = merge_ranges(v6_ranges)
-    with open(os.path.join(src_dir, "db-v6-global.bin"), "wb") as f:
-        for s, e, cid in v6_merged:
-            f.write(struct.pack("<QQQQQ", s >> 64, s & MASK64, e >> 64, e & MASK64, cid))
-
-    ir_cid = iso_to_cid.get("IR")
-    v6_iran = [r for r in v6_merged if ir_cid is not None and r[2] == ir_cid]
-    with open(os.path.join(dist_dir, "db-v6-iran.bin"), "wb") as f:
-        for s, e, _ in v6_iran:
-            f.write(struct.pack("<QQQQ", s >> 64, s & MASK64, e >> 64, e & MASK64))
-
-    with open(os.path.join(src_dir, "db-v4-asn.bin"), "wb") as f:
-        for s, e, aid in asn4:
-            f.write(struct.pack("<III", s, e, aid))
-    with open(os.path.join(src_dir, "db-v6-asn.bin"), "wb") as f:
-        for s, e, aid in asn6:
-            f.write(struct.pack("<QQQQQ", s >> 64, s & MASK64, e >> 64, e & MASK64, aid))
-    with open(os.path.join(src_dir, "asns.json"), "w", encoding="utf-8") as f:
-        json.dump(asns, f, ensure_ascii=False, separators=(",", ":"))
-
-    with open(os.path.join(src_dir, "db-v4-state.bin"), "wb") as f:
-        for s, e, sid in state4:
-            f.write(struct.pack("<III", s, e, sid))
-    with open(os.path.join(src_dir, "states.json"), "w", encoding="utf-8") as f:
-        json.dump(states, f, ensure_ascii=False, separators=(",", ":"))
-
-    with open(os.path.join(src_dir, "countries.json"), "w", encoding="utf-8") as f:
-        json.dump(countries, f, ensure_ascii=False, separators=(",", ":"))
-
+    sources_meta = {"IPv4 Country": v4_src, "IPv6 Country": v6_src, "ASN / ISP": asn_src, "IPv4 City & State": c4_src, "IPv6 City": c6_src}
     meta = {
-        "updatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "v4Source": source_label(v4_url),
-        "v6Source": source_label(v6_url),
-        "asnSource": source_label(asn_url) if asn_url else "unavailable",
-        "citySource": source_label(city_url) if city_url else "unavailable",
-        "v4Count": len(v4_merged),
-        "v6Count": len(v6_merged),
-        "asnV4Count": len(asn4),
-        "asnV6Count": len(asn6),
-        "stateV4Count": len(state4),
-        "cityV4Count": city4_cnt,
-        "cityV6Count": city6_cnt,
+        "formatVersion": 3, "updatedAt": updated_at,
+        "v4Source": v4_src["label"], "v6Source": v6_src["label"],
+        "asnSource": asn_src["label"] if asn_src else "unavailable",
+        "citySource": c4_src["label"] if c4_src else "unavailable",
+        "v4Count": len(v4_c), "v6Count": len(v6_c), "asnV4Count": len(asn4), "asnV6Count": len(asn6),
+        "stateV4Count": len(state4), "cityV4Count": len(c4_part[0]), "cityV6Count": len(c6_part[0]),
     }
-    with open(os.path.join(src_dir, "meta.json"), "w", encoding="utf-8") as f:
-        json.dump(meta, f, separators=(",", ":"))
+    md_global = write_v3_bundle(global_dir, "GeoForge Global Modular (V3)", updated_at, sources_meta, [v4_c, asn4, state4], [v6_c, asn6], c4_part, c6_part, {"countries": countries, "asns": asns, "states": states, "cities": cities}, meta)
 
-    print(f"Done! v4={len(v4_merged)}, v6={len(v6_merged)}, asn4={len(asn4)}, asn6={len(asn6)}, state4={len(state4)}, city4={city4_cnt}, city6={city6_cnt}")
+    # Copy lightweight Worker base files to src/
+    for fname in ("v4-ranges.bin", "v4-country.bin", "v4-asn.bin", "v4-state.bin", "v6-ranges.bin", "v6-country.bin", "v6-asn.bin", "dict.json", "meta.json"):
+        shutil.copy2(os.path.join(global_dir, fname), os.path.join(src_dir, fname))
+
+    # Build Iran-only Modular V3 bundle
+    ir_cid = iso_to_cid.get("IR")
+    ir_v4_c = [r for r in v4_c if ir_cid is not None and r[2] == ir_cid]
+    ir_v6_c = [r for r in v6_c if ir_cid is not None and r[2] == ir_cid]
+    (ir_v4_c, ir_v6_c), ir_countries = compact_dict([ir_v4_c, ir_v6_c], countries, ["", "Unknown", "", ""])
+    (ir_asn4, ir_asn6), ir_asns = compact_dict([clip_ranges_to_mask(asn4, ir_v4_c), clip_ranges_to_mask(asn6, ir_v6_c)], asns, "0\tUnknown")
+    (ir_st4,), ir_states = compact_dict([clip_ranges_to_mask(state4, ir_v4_c)], states, "||")
+    (ir_ct4, ir_ct6), ir_cities = compact_dict([clip_ranges_to_mask(ir_c4, ir_v4_c), clip_ranges_to_mask(ir_c6, ir_v6_c)], cities, "|||||")
+    ir_c4_s, ir_c4_cols = build_partition([ir_ct4], MAX_V4) if ir_ct4 else ([], [[]])
+    ir_c6_s, ir_c6_cols = build_partition([ir_ct6], MAX_V6) if ir_ct6 else ([], [[]])
+    md_iran = write_v3_bundle(iran_dir, "GeoForge Iran Modular (V3)", updated_at, sources_meta, [ir_v4_c, ir_asn4, ir_st4], [ir_v6_c, ir_asn6], (ir_c4_s, ir_c4_cols[0]), (ir_c6_s, ir_c6_cols[0]), {"countries": ir_countries, "asns": ir_asns, "states": ir_states, "cities": ir_cities}, meta)
+
+    with open(os.path.join(dist_dir, "RELEASE_NOTES.md"), "w", encoding="utf-8") as f:
+        f.write(f"## GeoForge V3 Modular Release (`{updated_at}`)\n\nTwo modular ZIP packages are included:\n- **`GeoForge.Global-IPv4_IPv6.zip`**: Full worldwide columnar V3 modules + reverse-lookup `*.idx.bin` indexes.\n- **`GeoForge.Iran-IPv4_IPv6.zip`**: Compact Iran-only columnar V3 modules (Country, ASN, Provinces, Cities + reverse indexes).\n\n---\n\n{md_global}\n---\n\n{md_iran}")
+    print("Build complete!")
 
 
 if __name__ == "__main__":

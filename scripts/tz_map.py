@@ -4,6 +4,7 @@ except ImportError:
     TimezoneFinder = None
 
 _tf = None
+_tz_cache = {}
 
 SINGLE_COUNTRY_TZ = {
     "AD": "Europe/Andorra", "AE": "Asia/Dubai", "AF": "Asia/Kabul", "AL": "Europe/Tirane",
@@ -44,10 +45,19 @@ def resolve_tz(iso, lat=None, lon=None):
         return SINGLE_COUNTRY_TZ[iso]
     if TimezoneFinder is None or lat is None or lon is None:
         return ""
+    try:
+        rlat, rlon = round(float(lat), 1), round(float(lon), 1)
+    except (TypeError, ValueError):
+        return ""
+    key = (rlat, rlon)
+    if key in _tz_cache:
+        return _tz_cache[key]
     global _tf
     if _tf is None:
         _tf = TimezoneFinder()
     try:
-        return _tf.timezone_at(lng=float(lon), lat=float(lat)) or ""
+        tz = _tf.timezone_at(lng=rlon, lat=rlat) or ""
     except Exception:
-        return ""
+        tz = ""
+    _tz_cache[key] = tz
+    return tz

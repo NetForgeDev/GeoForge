@@ -1,38 +1,40 @@
-import v4GlobalBuf from "./db-v4-global.bin";
-import v6GlobalBuf from "./db-v6-global.bin";
-import countries from "./countries.json";
-import v4AsnBuf from "./db-v4-asn.bin";
-import v6AsnBuf from "./db-v6-asn.bin";
-import asns from "./asns.json";
-import v4StateBuf from "./db-v4-state.bin";
-import states from "./states.json";
+import v4RangesBuf from "./v4-ranges.bin";
+import v4CountryBuf from "./v4-country.bin";
+import v4AsnBuf from "./v4-asn.bin";
+import v4StateBuf from "./v4-state.bin";
+import v6RangesBuf from "./v6-ranges.bin";
+import v6CountryBuf from "./v6-country.bin";
+import v6AsnBuf from "./v6-asn.bin";
+import dict from "./dict.json";
 import meta from "./meta.json";
 
-const v4Global = new Uint32Array(v4GlobalBuf), v4GlobalCount = v4Global.length / 3;
-const v6Global = new BigUint64Array(v6GlobalBuf), v6GlobalCount = v6Global.length / 5;
-const v4Asn = new Uint32Array(v4AsnBuf), v4AsnCount = v4Asn.length / 3;
-const v6Asn = new BigUint64Array(v6AsnBuf), v6AsnCount = v6Asn.length / 5;
-const v4State = new Uint32Array(v4StateBuf), v4StateCount = v4State.length / 3;
+const v4Count = v4RangesBuf.byteLength >= 16 ? new DataView(v4RangesBuf).getUint32(8, true) : 0;
+const v4Starts = new Uint32Array(v4RangesBuf, 16, v4Count);
+const v4Country = new Uint16Array(v4CountryBuf, 16, v4Count);
+const v4AsnBytes = new Uint8Array(v4AsnBuf, 16, v4Count * 3);
+const v4State = new Uint16Array(v4StateBuf, 16, v4Count);
 
-function buildJumpTable(arr, count) {
-  const start = new Int32Array(256).fill(-1);
-  const end = new Int32Array(256).fill(-1);
-  for (let i = 0; i < count; i++) {
-    const sOct = arr[i * 3] >>> 24;
-    const eOct = arr[i * 3 + 1] >>> 24;
-    for (let o = sOct; o <= eOct; o++) {
-      if (start[o] === -1) start[o] = i;
-      end[o] = i;
-    }
+const v6Count = v6RangesBuf.byteLength >= 16 ? new DataView(v6RangesBuf).getUint32(8, true) : 0;
+const v6Starts = new BigUint64Array(v6RangesBuf, 16, v6Count * 2);
+const v6Country = new Uint16Array(v6CountryBuf, 16, v6Count);
+const v6AsnBytes = new Uint8Array(v6AsnBuf, 16, v6Count * 3);
+
+const countries = dict.countries || [["", "Unknown", "", ""]];
+const asns = dict.asns || ["0\tUnknown"];
+const states = dict.states || ["||"];
+
+const v4JumpStart = new Int32Array(256).fill(-1);
+const v4JumpEnd = new Int32Array(256).fill(-1);
+for (let i = 0; i < v4Count; i++) {
+  const sOct = v4Starts[i] >>> 24;
+  const eIp = i + 1 < v4Count ? (v4Starts[i + 1] - 1) >>> 0 : 0xffffffff;
+  const eOct = eIp >>> 24;
+  for (let o = sOct; o <= eOct; o++) {
+    if (v4JumpStart[o] === -1) v4JumpStart[o] = i;
+    v4JumpEnd[o] = i;
   }
-  return [start, end];
 }
 
-const v4Jump = buildJumpTable(v4Global, v4GlobalCount);
-const v4AsnJump = buildJumpTable(v4Asn, v4AsnCount);
-const v4StateJump = buildJumpTable(v4State, v4StateCount);
-
-// تشخیص خودکار کشورهای تک‌تایم‌زونه برای پشتیبانی تایم‌زون روی IPv6 بدون جدول اضافه
 const singleCountryTz = {};
 const multiTzTrack = {};
 for (let i = 1; i < states.length; i++) {
@@ -43,6 +45,11 @@ for (let i = 1; i < states.length; i++) {
 }
 
 const DC_REGEX = /amazon|aws|google|microsoft|azure|cloudflare|digitalocean|hetzner|ovh|linode|akamai|vultr|choopa|oracle|alibaba|tencent|contabo|scaleway|leaseweb|cogent|psychz|quadranet|datacamp|m247|cdn77|fastly|fly\.io|render|vercel|netlify|heroku|rackspace|upcloud|ionos|hostinger|godaddy|namecheap|bluehost|dreamhost|kamatera|equinix|hosting|datacenter|data center|colocation|server|vps|cloud/i;
+
+function readU24(u8, idx) {
+  const o = idx * 3;
+  return u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16);
+}
 
 export function isoToFlag(iso) {
   if (!iso || iso.length !== 2) return "🌐";
@@ -97,33 +104,6 @@ export function ipv6ToPair(ip) {
   ];
 }
 
-function searchV4(arr, jump, ipInt) {
-  const oct = ipInt >>> 24;
-  let low = jump[0][oct], high = jump[1][oct];
-  if (low === -1) return 0;
-  while (low <= high) {
-    const mid = (low + high) >>> 1;
-    const base = mid * 3;
-    const s = arr[base], e = arr[base + 1];
-    if (ipInt >= s && ipInt <= e) return arr[base + 2];
-    if (ipInt < s) high = mid - 1; else low = mid + 1;
-  }
-  return 0;
-}
-
-function searchV6(arr, count, hi, lo) {
-  let low = 0, high = count - 1;
-  while (low <= high) {
-    const mid = (low + high) >>> 1;
-    const base = mid * 5;
-    const sHi = arr[base], sLo = arr[base + 1], eHi = arr[base + 2], eLo = arr[base + 3];
-    if (hi < sHi || (hi === sHi && lo < sLo)) high = mid - 1;
-    else if (hi > eHi || (hi === eHi && lo > eLo)) low = mid + 1;
-    else return Number(arr[base + 4]);
-  }
-  return 0;
-}
-
 function buildResult(countryCid, asnCid, stateCid) {
   const [country_code, country, continent_code, continent] = countries[countryCid] || ["", "Unknown", "", ""];
   const [, region, tz] = stateCid > 0 ? String(states[stateCid] || "").split("|") : ["", "", ""];
@@ -131,27 +111,39 @@ function buildResult(countryCid, asnCid, stateCid) {
   const asn = asnNum && asnNum !== "0" ? `AS${asnNum}` : null;
   const isp = org && org !== "Unknown" ? org : null;
   return {
-    country: country || null,
-    country_code: country_code || null,
-    continent: continent || null,
-    continent_code: continent_code || null,
+    country: country || null, country_code: country_code || null,
+    continent: continent || null, continent_code: continent_code || null,
     flag: isoToFlag(country_code),
-    region: region || null,
-    timezone: tz || singleCountryTz[country_code] || null,
-    asn,
-    isp,
-    is_datacenter: isp ? DC_REGEX.test(isp) : null,
+    region: region || null, timezone: tz || singleCountryTz[country_code] || null,
+    asn, isp, is_datacenter: isp ? DC_REGEX.test(isp) : null,
   };
 }
 
 export function lookupV4(ipInt) {
-  const cid = searchV4(v4Global, v4Jump, ipInt);
-  return cid ? buildResult(cid, searchV4(v4Asn, v4AsnJump, ipInt), searchV4(v4State, v4StateJump, ipInt)) : null;
+  const oct = ipInt >>> 24;
+  let low = v4JumpStart[oct], high = v4JumpEnd[oct];
+  if (low === -1) return null;
+  let ans = low;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    if (v4Starts[mid] <= ipInt) { ans = mid; low = mid + 1; }
+    else high = mid - 1;
+  }
+  const cid = v4Country[ans];
+  return cid ? buildResult(cid, readU24(v4AsnBytes, ans), v4State[ans]) : null;
 }
 
 export function lookupV6(hi, lo) {
-  const cid = searchV6(v6Global, v6GlobalCount, hi, lo);
-  return cid ? buildResult(cid, searchV6(v6Asn, v6AsnCount, hi, lo), 0) : null;
+  let low = 0, high = v6Count - 1, ans = -1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const sHi = v6Starts[mid * 2], sLo = v6Starts[mid * 2 + 1];
+    if (sHi < hi || (sHi === hi && sLo <= lo)) { ans = mid; low = mid + 1; }
+    else high = mid - 1;
+  }
+  if (ans < 0) return null;
+  const cid = v6Country[ans];
+  return cid ? buildResult(cid, readU24(v6AsnBytes, ans), 0) : null;
 }
 
 export function extractHostname(raw) {
@@ -179,36 +171,27 @@ export async function resolveDomain(hostname, allowV6, budget = null) {
 }
 
 export function getDbStats() {
+  const v4Bytes = v4RangesBuf.byteLength + v4CountryBuf.byteLength + v4AsnBuf.byteLength + v4StateBuf.byteLength;
+  const v6Bytes = v6RangesBuf.byteLength + v6CountryBuf.byteLength + v6AsnBuf.byteLength;
   return {
-    v4GlobalCount,
-    v6GlobalCount,
-    v4AsnCount,
-    v6AsnCount,
-    v4StateCount,
-    countriesCount: countries.length - 1,
-    asnsCount: asns.length - 1,
-    statesCount: states.length - 1,
-    sizesKB: {
-      v4Global: Math.round(v4GlobalBuf.byteLength / 1024),
-      v6Global: Math.round(v6GlobalBuf.byteLength / 1024),
-      v4Asn: Math.round(v4AsnBuf.byteLength / 1024),
-      v6Asn: Math.round(v6AsnBuf.byteLength / 1024),
-      v4State: Math.round(v4StateBuf.byteLength / 1024),
-    },
+    v4GlobalCount: v4Count, v6GlobalCount: v6Count,
+    v4AsnCount: meta.asnV4Count || 0, v6AsnCount: meta.asnV6Count || 0, v4StateCount: meta.stateV4Count || 0,
+    countriesCount: countries.length - 1, asnsCount: asns.length - 1, statesCount: states.length - 1,
+    sizesKB: { v4: Math.round(v4Bytes / 1024), v6: Math.round(v6Bytes / 1024) },
     meta,
   };
 }
 
 export function getDownloadableFile(fileName) {
   const files = {
-    "db-v4-global.bin": { content: v4GlobalBuf, type: "application/octet-stream" },
-    "db-v6-global.bin": { content: v6GlobalBuf, type: "application/octet-stream" },
-    "db-v4-asn.bin": { content: v4AsnBuf, type: "application/octet-stream" },
-    "db-v6-asn.bin": { content: v6AsnBuf, type: "application/octet-stream" },
-    "db-v4-state.bin": { content: v4StateBuf, type: "application/octet-stream" },
-    "countries.json": { content: JSON.stringify(countries), type: "application/json" },
-    "asns.json": { content: JSON.stringify(asns), type: "application/json" },
-    "states.json": { content: JSON.stringify(states), type: "application/json" },
+    "v4-ranges.bin": { content: v4RangesBuf, type: "application/octet-stream" },
+    "v4-country.bin": { content: v4CountryBuf, type: "application/octet-stream" },
+    "v4-asn.bin": { content: v4AsnBuf, type: "application/octet-stream" },
+    "v4-state.bin": { content: v4StateBuf, type: "application/octet-stream" },
+    "v6-ranges.bin": { content: v6RangesBuf, type: "application/octet-stream" },
+    "v6-country.bin": { content: v6CountryBuf, type: "application/octet-stream" },
+    "v6-asn.bin": { content: v6AsnBuf, type: "application/octet-stream" },
+    "dict.json": { content: JSON.stringify(dict), type: "application/json" },
     "meta.json": { content: JSON.stringify(meta), type: "application/json" },
   };
   return files[fileName] || null;

@@ -221,14 +221,15 @@
           <div class="card">
             <div class="card-hd"><div><h3 class="card-title">Edge Database Exports</h3><p class="card-sub" id="dbUpdatedMeta">Download bundled binary databases directly from Worker RAM</p></div></div>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button class="btn sec" onclick="downloadDb('db-v4-global.bin')">db-v4-global.bin</button>
-              <button class="btn sec" onclick="downloadDb('db-v6-global.bin')">db-v6-global.bin</button>
-              <button class="btn sec" onclick="downloadDb('db-v4-asn.bin')">db-v4-asn.bin</button>
-              <button class="btn sec" onclick="downloadDb('db-v6-asn.bin')">db-v6-asn.bin</button>
-              <button class="btn sec" onclick="downloadDb('db-v4-state.bin')">db-v4-state.bin</button>
-              <button class="btn sec" onclick="downloadDb('countries.json')">countries.json</button>
-              <button class="btn sec" onclick="downloadDb('asns.json')">asns.json</button>
-              <button class="btn sec" onclick="downloadDb('states.json')">states.json</button>
+              <button class="btn sec" onclick="downloadDb('v4-ranges.bin')">v4-ranges.bin</button>
+              <button class="btn sec" onclick="downloadDb('v4-country.bin')">v4-country.bin</button>
+              <button class="btn sec" onclick="downloadDb('v4-asn.bin')">v4-asn.bin</button>
+              <button class="btn sec" onclick="downloadDb('v4-state.bin')">v4-state.bin</button>
+              <button class="btn sec" onclick="downloadDb('v6-ranges.bin')">v6-ranges.bin</button>
+              <button class="btn sec" onclick="downloadDb('v6-country.bin')">v6-country.bin</button>
+              <button class="btn sec" onclick="downloadDb('v6-asn.bin')">v6-asn.bin</button>
+              <button class="btn sec" onclick="downloadDb('dict.json')">dict.json</button>
+              <button class="btn sec" onclick="downloadDb('meta.json')">meta.json</button>
             </div>
           </div>
         </section>
@@ -401,10 +402,10 @@
     function renderState() {
       const { stats, tokens, settings, connection } = stateData;
       $("statsGrid").innerHTML = "";
-      addStat($("statsGrid"), "IPv4 Global Ranges", stats.v4GlobalCount.toLocaleString(), `${stats.sizesKB.v4Global.toLocaleString()} KB in Edge RAM`);
-      addStat($("statsGrid"), "IPv6 Global Ranges", stats.v6GlobalCount.toLocaleString(), `${stats.sizesKB.v6Global.toLocaleString()} KB in Edge RAM`);
-      addStat($("statsGrid"), "ASN / ISP Ranges", `${((stats.v4AsnCount || 0) + (stats.v6AsnCount || 0)).toLocaleString()}`, `${(stats.asnsCount || 0).toLocaleString()} orgs · ${((stats.sizesKB.v4Asn || 0) + (stats.sizesKB.v6Asn || 0)).toLocaleString()} KB`);
-      addStat($("statsGrid"), "Regions & Tokens", `${(stats.statesCount || 0).toLocaleString()} / ${tokens.filter((t) => t.active).length}/${tokens.length}`, `${(stats.sizesKB.v4State || 0).toLocaleString()} KB state DB · ${settings.requireAuth ? "Auth" : "Public"}`);
+      addStat($("statsGrid"), "IPv4 V3 Partition", stats.v4GlobalCount.toLocaleString(), `${(stats.sizesKB.v4 || 0).toLocaleString()} KB in Edge RAM`);
+      addStat($("statsGrid"), "IPv6 V3 Partition", stats.v6GlobalCount.toLocaleString(), `${(stats.sizesKB.v6 || 0).toLocaleString()} KB in Edge RAM`);
+      addStat($("statsGrid"), "ASN / ISP Ranges", `${((stats.v4AsnCount || 0) + (stats.v6AsnCount || 0)).toLocaleString()}`, `${(stats.asnsCount || 0).toLocaleString()} orgs · V3 columnar`);
+      addStat($("statsGrid"), "Regions & Tokens", `${(stats.statesCount || 0).toLocaleString()} / ${tokens.filter((t) => t.active).length}/${tokens.length}`, `${settings.requireAuth ? "Auth Required" : "Public Mode"}`);
 
       $("healthGrid").innerHTML = "";
       addStat($("healthGrid"), "Your Connection", `${connection?.flag || "🌐"} ${connection?.country || "Unknown"}`, `IP: ${connection?.ip || "-"}`);

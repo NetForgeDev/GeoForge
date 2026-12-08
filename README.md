@@ -91,7 +91,7 @@ In your GitHub repository, go to **Settings → Secrets and variables → Action
 The workflow runs automatically every **Monday at 03:00 UTC**, or manually via **Actions → Run workflow**:
 - `all` — Downloads fresh CSVs, builds `.bin` files, publishes a dated Release, and deploys the Worker.
 - `db_only` — Builds `.bin` files and publishes a dated Release without redeploying the Worker.
-- `deploy_only` — Downloads `GeoForge.Global-Extended.IPv4_IPv6.zip` from the latest Release (or `UPSTREAM_REPO`) and deploys only Worker code changes. Releases also publish `GeoForge.Global-IPv4_IPv6.zip`, `GeoForge.Iran-IPv4_IPv6.zip`, and `GeoForge.Full-IPv4_IPv6.zip` (with full City & Lat/Lon).
+- `deploy_only` — Downloads `GeoForge.Global-IPv4_IPv6.zip` from the latest Release (or `UPSTREAM_REPO`), extracts only the lightweight Worker base modules (`v4/v6-ranges`, `country`, `asn`, `state`, `dict.json`, `meta.json`), and deploys the Worker. Releases publish **2 modular V3 ZIPs** (`GeoForge.Global-IPv4_IPv6.zip` and `GeoForge.Iran-IPv4_IPv6.zip`) with `BUILD_INFO` reports and automatic source/size tables in the Release notes.
 
 > **Tip (DB-Only Weekly Mode):** To run weekly builds/Releases without deploying to Cloudflare, add a Repository Variable named `WEEKLY_MODE` set to `db_only` under **Settings → Secrets and variables → Actions → Variables**.
 >
@@ -160,7 +160,7 @@ curl -X POST -H "Content-Type: application/json" \
 Ready-to-use, zero-dependency libraries are included in `sdk/` for **PHP** (`sdk/php/GeoForge.php`), **Python** (`sdk/python/geoforge.py`), and **JavaScript** (`sdk/js/geoforge.js`):
 
 - **API Mode:** Connects to your GeoForge Cloudflare Worker (`lookup`, `lookupBatch`, `isCountry`, `allowOnly`, `isBlocked` — returns `false` if a country does not match or is restricted).
-- **Offline Binary Mode (PHP & Python):** Reads `.bin` database files directly from disk with binary search (supports both global `.bin` + `countries.json` and 32-byte `.bin` files).
+- **Offline V3 Columnar Mode (PHP & Python):** Point `GeoForge::fromDirectory('./db')` or `GeoForgeBinary('./db')` at any extracted Global or Iran ZIP folder. Supports pluggable modules (keep only the columns your hardware needs), single-search Forward lookups (`country`, `region`, `city`, `lat/lon`, `timezone`, `asn`, `isp`, `is_datacenter`), and millisecond **Reverse Lookups** via `*.idx.bin` (`reverse('country'|'asn'|'isp'|'state'|'timezone'|'city', query)`).
 
 ---
 

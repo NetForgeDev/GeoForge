@@ -13,24 +13,26 @@
 - **Zero Per-Request KV Writes:** NEVER write analytics, counters, or rate-limit records to KV on public API requests (would exhaust the 1,000 free writes/day limit). Use Cloudflare Workers Analytics Engine (`GEOIP_AE`) for non-blocking global telemetry.
 - **Zero-I/O Edge Lookups:** Geolocation databases are bundled directly into the Worker as `.bin` files (`ArrayBuffer` via Wrangler) and searched in RAM. Do NOT replace this with D1, KV per-IP reads, or JSON/CSV parsing.
 - **No Separate Iran DB in Cloudflare:** Only global IPv4/IPv6 binaries live in `src/`. Per-token country restrictions filter the unified global database dynamically.
-- **Keep `dist/db-v4-iran.bin` & `dist/db-v6-iran.bin` Format-Compatible:** The Python build script exports `dist/db-v4-iran.bin` (32-byte Big-Endian `!IB2s25s`) and `dist/db-v6-iran.bin` (32-byte Little-Endian `<QQQQ`) for GitHub Releases and language-agnostic offline use. Never break these formats.
+- **Unified V3 Columnar Binary Format:** Every binary across the Worker, Global ZIP, Iran ZIP, and SDKs uses one format:
+  - `*-ranges.bin` (`GFR4` 4B / `GFR6` 16B `start_ip` only, 16-byte header — contiguous partition with `0` for gaps)
+  - `*.bin` columns (`GFC3`, 16-byte header — `2B` country/state, `3B` asn/city, `O(1)` read by row index)
+  - `*.idx.bin` reverse indexes (`GFI3`, 16-byte header — CSR directory + Run-Length `(row_start, row_end)` spans for ~1ms Reverse Lookup)
 
 ## 3. Repository Structure
-- `scripts/build_db.py`: Zero-dependency Python 3.12 builder. Downloads `datasets/geoip2-ipv4` and `sapics/ip-location-db` IPv6 CSVs, drops `geoname_id`, `is_anonymous_proxy`, `is_satellite_provider`, merges contiguous same-country ranges, and writes:
-  - `src/db-v4-global.bin` — Little-Endian `<III` (12 bytes/row: `start_ip`, `end_ip`, `country_id`)
-  - `src/db-v6-global.bin` — Little-Endian `<QQQQQ` (40 bytes/row: `start_hi`, `start_lo`, `end_hi`, `end_lo`, `country_id`)
-  - `src/countries.json` — Dictionary `[[iso, name, continent_code, continent_name], ...]`
-  - `dist/db-v4-iran.bin` — Big-Endian `!IB2s25s` (32 bytes/row, Iran IPv4 CIDRs for offline tools)
-  - `dist/db-v6-iran.bin` — Little-Endian `<QQQQ` (32 bytes/row, Iran IPv6 ranges for offline tools)
-- `.gitignore`: Excludes `src/*.bin`, `src/countries.json`, `src/asns.json`, `src/states.json`, `src/meta.json`, `dist/`, `*.zip`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
+- `scripts/sources.py`, `scripts/tz_map.py`, `scripts/v3_format.py`, `scripts/build_db.py`: Modular Python 3.12 pipeline with retry + failover mirrors (`datasets`, `datahub`, `sapics`, `iptoasn.com`) and cached `TimezoneFinder`. Outputs:
+  - `dist/global/` -> `GeoForge.Global-IPv4_IPv6.zip` (base `v4/v6` ranges/columns, optional `city` ranges/columns, all `*.idx.bin`, `dict.json`, `cities.json`, `meta.json`, `BUILD_INFO.json`, `BUILD_INFO.md`)
+  - `dist/iran/` -> `GeoForge.Iran-IPv4_IPv6.zip` (exact same V3 modular format clipped to Iran with compact dictionaries)
+  - `src/` -> lightweight Worker subset (`v4/v6-ranges`, `country`, `asn`, `state`, `dict.json`, `meta.json`) copied from `dist/global/`
+  - `dist/RELEASE_NOTES.md` -> auto-generated Release changelog with Primary/Fallback source status & file table
+- `.gitignore`: Excludes `src/*.bin`, `src/*.json`, `dist/`, `*.zip`, and `wrangler.jsonc` so the Git repo stays tiny and private IDs never leak.
 - `wrangler.example.jsonc`: Public template (`REPLACE_WITH_YOUR_KV_NAMESPACE_ID`). CI generates `wrangler.jsonc` dynamically using `secrets.CLOUDFLARE_KV_ID`.
-- `src/geoip.js`: Wraps `.bin` buffers in `Uint32Array` (with `/8` 256-entry jump table) and `BigUint64Array`, parses IPv4/IPv6/`::ffff:` mapped addresses, extracts hostnames from domains/URLs, resolves DNS via Cloudflare DoH with subrequest `budget`, computes emoji flags in 0 bytes, and exports `getCountriesList()`.
+- `src/geoip.js`: Zero-copy V3 columnar engine (`Uint32Array`/`Uint16Array`/`Uint8Array` + `/8` jump table for IPv4, `BigUint64Array` for IPv6) performing a single binary search per IP to read Country, ASN/ISP/Datacenter, and State/Timezone.
 - `src/auth.js`: KV helpers (`cacheTtl: 60` for public API reads, `fresh = true` for admin API reads), default admin password fallback `"0000"`, `SHA-256 + salt` password hashing, auto-generated persistent `sessionSecret` in KV, `HMAC-SHA256` session cookies (`Path=/`), and `normalizeAdminPath()`.
 - `src/index.js`: Main router (supports `/tk_...` & `/token/tk_...` path tokens, flexible GET query/bare-path & POST JSON/form/text inputs, `POST /batch` up to 500 items with hostname deduplication and ~48 DNS subrequest budget, dynamic `adminBase` routing, and `/api/*` admin endpoints including `/api/lookup` and `/api/batch` admin bypass).
 - `src/analytics.js`: Writes non-blocking global events to Cloudflare Workers Analytics Engine (`GEOIP_AE` / `geoforge_events`) and queries the Cloudflare SQL API for the Admin dashboard.
 - `src/admin.html`: Self-contained Geist/shadcn + MD3 mobile-first SPA (`lang="en"`), Dark/Light theme toggle, sticky sidebar & mobile bottom nav, inline SVG logo/favicon, Edge & Connection Health + Global Traffic Analytics SVG charts, Playground & Snippets (`cURL`, `JS`, `PHP`, `Python`), Token Manager with visual country picker/editor/regenerator, and Settings with path/password generators.
-- `sdk/`: Zero-dependency drop-in client libraries (`sdk/js/geoforge.js`, `sdk/php/GeoForge.php`, `sdk/python/geoforge.py`) supporting both Worker API mode and offline IPv4/IPv6 `.bin` binary lookup mode (global 12B/40B + `countries.json` and Iran-only 32B `db-v4-iran.bin` / `db-v6-iran.bin`) with country filtering helpers (`isCountry`, `allowOnly`, `isBlocked`).
-- `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC, controlled by vars.WEEKLY_MODE || 'all') and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads `GeoForge.Global-Extended.IPv4_IPv6.zip` from the latest Release without creating a new Release; injects `GEOIP_AE` binding only when `vars.ENABLE_ANALYTICS == 'true'`, and supports `vars.UPSTREAM_REPO` in `deploy_only` mode). Publishes dated ZIP bundles (`GeoForge.Global-IPv4_IPv6.zip` + `GeoForge.Iran-IPv4_IPv6.zip`).
+- `sdk/`: Zero-dependency drop-in client libraries (`sdk/js/geoforge.js`, `sdk/php/GeoForge.php`, `sdk/python/geoforge.py`) supporting both Worker API mode and offline V3 columnar directory mode (`fromDirectory`/`GeoForgeBinary`) with forward + CSR reverse lookup (`reverse()`) with country filtering helpers (`isCountry`, `allowOnly`, `isBlocked`).
+- `.github/workflows/update-and-deploy.yml`: Runs weekly (Monday 03:00 UTC, controlled by vars.WEEKLY_MODE || 'all') and manually via `workflow_dispatch` with 3 modes: `all`, `db_only`, `deploy_only` (downloads `GeoForge.Global-IPv4_IPv6.zip` from the latest Release or `vars.UPSTREAM_REPO`, extracts only Worker base columns; injects `GEOIP_AE` binding only when `vars.ENABLE_ANALYTICS == 'true'`). Publishes 2 dated V3 modular ZIPs (`GeoForge.Global-IPv4_IPv6.zip` + `GeoForge.Iran-IPv4_IPv6.zip`) using `--notes-file dist/RELEASE_NOTES.md`.
 
 ## 4. KV Schema (`GEOIP_KV`)
 - `settings`: `{ requireAuth: boolean, allowIpv6: boolean, allowDomainLookup: boolean, cacheTtl: number, adminPath: string, cfAccountId: string, cfAnalyticsToken: string, adminPasswordHash: string, sessionSecret: string }`

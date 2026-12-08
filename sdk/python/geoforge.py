@@ -1,24 +1,24 @@
 """
-GeoForge Python SDK — Official drop-in client (API Mode + Offline .bin Mode)
+GeoForge Python SDK (V3 Columnar) — Worker API Mode + Offline Forward & Reverse Lookup
 Requirements: Python 3.8+ (zero external dependencies)
 """
 
 import ipaddress
 import json
 import os
+import re
 import struct
 import urllib.error
 import urllib.parse
 import urllib.request
 
-MASK64 = (1 << 64) - 1
+MAX_V4, MAX_V6 = (1 << 32) - 1, (1 << 128) - 1
+DC_RE = re.compile(r"amazon|aws|google|microsoft|azure|cloudflare|digitalocean|hetzner|ovh|linode|akamai|vultr|choopa|oracle|alibaba|tencent|contabo|scaleway|leaseweb|cogent|psychz|quadranet|datacamp|m247|cdn77|fastly|fly\.io|render|vercel|netlify|heroku|rackspace|upcloud|ionos|hostinger|godaddy|namecheap|bluehost|dreamhost|kamatera|equinix|hosting|datacenter|data center|colocation|server|vps|cloud", re.I)
 
 
 def _iso_to_flag(iso: str) -> str:
     iso = (iso or "").strip().upper()
-    if len(iso) == 2 and "A" <= iso[0] <= "Z" and "A" <= iso[1] <= "Z":
-        return chr(127397 + ord(iso[0])) + chr(127397 + ord(iso[1]))
-    return "🌐"
+    return chr(127397 + ord(iso[0])) + chr(127397 + ord(iso[1])) if len(iso) == 2 and "A" <= iso[0] <= "Z" and "A" <= iso[1] <= "Z" else "🌐"
 
 
 def _normalize_countries(countries) -> set[str]:
@@ -31,23 +31,20 @@ class _BaseFilterMixin:
         raise NotImplementedError
 
     def is_country(self, ip: str, countries) -> bool:
-        """Returns True if IP belongs to allowed country/countries (e.g. 'IR' or ['IR', 'TR']), else False."""
         return self.allow_only(ip, countries) is not False
 
     def allow_only(self, ip: str, countries):
-        """Returns location dict if IP matches allowed country/countries, otherwise False."""
         allowed = _normalize_countries(countries)
         res = self.lookup(ip)
         code = (res.get("country_code") or "").upper()
         return res if res.get("success") and code in allowed else False
 
     def is_blocked(self, ip: str, blocked_countries) -> bool:
-        """Returns True if IP belongs to any blocked country, else False."""
         return self.is_country(ip, blocked_countries)
 
 
 class GeoForgeClient(_BaseFilterMixin):
-    """Connects to your GeoForge Cloudflare Worker API."""
+    """Connects to your GeoForge Cloudflare Worker API (default token-in-path /tk_.../)."""
 
     def __init__(self, base_url: str, token: str = "", timeout: int = 8):
         self.base_url = base_url.rstrip("/")
@@ -55,13 +52,11 @@ class GeoForgeClient(_BaseFilterMixin):
         self.timeout = timeout
 
     def _request(self, method: str, path: str, payload: dict | None = None) -> dict:
-        headers = {"Accept": "application/json", "User-Agent": "GeoForge-Python-SDK/1.0"}
+        headers = {"Accept": "application/json", "User-Agent": "GeoForge-Python-SDK/3.0"}
         prefix = f"/{urllib.parse.quote(self.token, safe='')}" if self.token else ""
-        data = None
-        if payload is not None:
+        data = json.dumps(payload).encode("utf-8") if payload is not None else None
+        if data is not None:
             headers["Content-Type"] = "application/json"
-            data = json.dumps(payload).encode("utf-8")
-
         req = urllib.request.Request(f"{self.base_url}{prefix}{path}", data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
@@ -83,23 +78,76 @@ class GeoForgeClient(_BaseFilterMixin):
 
 
 class GeoForgeBinary(_BaseFilterMixin):
-    """Offline reader for GeoForge .bin databases (global 12B/40B + countries.json, or 32B Iran .bin)."""
+    """Unified V3 Columnar offline reader (Forward + Reverse Lookup) for Global & Iran bundles."""
 
-    def __init__(self, v4_bin_path: str | None = None, countries_json_path: str | None = None, v6_bin_path: str | None = None):
-        self.v4_bin_path = v4_bin_path
-        self.v6_bin_path = v6_bin_path
-        self.countries = None
-        if countries_json_path and os.path.exists(countries_json_path):
-            with open(countries_json_path, "r", encoding="utf-8") as f:
-                self.countries = json.load(f)
+    def __init__(self, data_dir: str):
+        self.dir = data_dir
+        self.countries = [["", "Unknown", "", ""]]
+        self.asns = ["0\tUnknown"]
+        self.states = ["||"]
+        self.cities = None
+        self.single_tz = {}
 
-    def _format_cid(self, ip_str: str, ip_type: str, cid: int) -> dict:
-        c = self.countries[cid] if (self.countries and 0 <= cid < len(self.countries)) else ["", "Unknown", "", ""]
-        return {
-            "success": True, "ip": ip_str, "query": ip_str, "type": ip_type,
-            "continent": c[3] or None, "continent_code": c[2] or None,
-            "country": c[1] or None, "country_code": c[0] or None, "flag": _iso_to_flag(c[0]),
-        }
+        dict_p = self._p("dict.json")
+        if os.path.exists(dict_p):
+            with open(dict_p, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            self.countries = d.get("countries") or self.countries
+            self.asns = d.get("asns") or self.asns
+            self.states = d.get("states") or self.states
+        cities_p = self._p("cities.json")
+        if os.path.exists(cities_p):
+            with open(cities_p, "r", encoding="utf-8") as f:
+                self.cities = json.load(f)
+
+        track = {}
+        for row in self.states[1:]:
+            parts = str(row).split("|")
+            if len(parts) >= 3 and parts[0] and parts[2]:
+                iso, tz = parts[0], parts[2]
+                if iso not in track:
+                    track[iso] = self.single_tz[iso] = tz
+                elif track[iso] != tz:
+                    self.single_tz.pop(iso, None)
+
+    def _p(self, name: str) -> str:
+        return os.path.join(self.dir, name)
+
+    @staticmethod
+    def _read_start(f, idx: int, is_v6: bool) -> int:
+        if is_v6:
+            f.seek(16 + idx * 16)
+            hi, lo = struct.unpack("<QQ", f.read(16))
+            return (hi << 64) | lo
+        f.seek(16 + idx * 4)
+        return struct.unpack("<I", f.read(4))[0]
+
+    def _bsearch_ranges(self, path: str, target: int, is_v6: bool) -> int:
+        if not os.path.exists(path):
+            return -1
+        with open(path, "rb") as f:
+            magic, _, count, _ = struct.unpack("<4s3I", f.read(16))
+            if count == 0 or magic != (b"GFR6" if is_v6 else b"GFR4"):
+                return -1
+            low, high, ans = 0, count - 1, -1
+            while low <= high:
+                mid = (low + high) // 2
+                if self._read_start(f, mid, is_v6) <= target:
+                    ans, low = mid, mid + 1
+                else:
+                    high = mid - 1
+            return ans
+
+    @staticmethod
+    def _read_col(path: str, row_idx: int) -> int:
+        if row_idx < 0 or not os.path.exists(path):
+            return 0
+        with open(path, "rb") as f:
+            magic, width, count, _ = struct.unpack("<4s3I", f.read(16))
+            if magic != b"GFC3" or row_idx >= count:
+                return 0
+            f.seek(16 + row_idx * width)
+            return int.from_bytes(f.read(width), "little")
 
     def lookup(self, ip: str | None = None) -> dict:
         raw = (ip or "").strip()
@@ -107,80 +155,121 @@ class GeoForgeBinary(_BaseFilterMixin):
             addr = ipaddress.ip_address(raw)
         except ValueError:
             return {"success": False, "ip": None, "query": raw, "message": "Invalid IP address"}
-
         if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
             addr = addr.ipv4_mapped
 
-        if isinstance(addr, ipaddress.IPv4Address):
-            if not self.v4_bin_path or not os.path.exists(self.v4_bin_path):
-                return {"success": False, "ip": str(addr), "query": raw, "message": "IPv4 binary database not found"}
-            return self._search_v4(str(addr), int(addr))
+        is_v6 = isinstance(addr, ipaddress.IPv6Address)
+        pfx, ip_str, ip_type, target = ("v6" if is_v6 else "v4"), str(addr), ("IPv6" if is_v6 else "IPv4"), int(addr)
+        row_idx = self._bsearch_ranges(self._p(f"{pfx}-ranges.bin"), target, is_v6)
+        c_cid = self._read_col(self._p(f"{pfx}-country.bin"), row_idx)
+        a_cid = self._read_col(self._p(f"{pfx}-asn.bin"), row_idx)
+        s_cid = 0 if is_v6 else self._read_col(self._p("v4-state.bin"), row_idx)
 
-        if not self.v6_bin_path or not os.path.exists(self.v6_bin_path):
-            return {"success": False, "ip": str(addr), "query": raw, "message": "IPv6 binary database not found"}
-        return self._search_v6(str(addr), int(addr))
+        city_cid = 0
+        if self.cities and os.path.exists(self._p(f"{pfx}-city-ranges.bin")):
+            c_row = self._bsearch_ranges(self._p(f"{pfx}-city-ranges.bin"), target, is_v6)
+            city_cid = self._read_col(self._p(f"{pfx}-city.bin"), c_row)
+
+        if not c_cid and not a_cid and not city_cid:
+            return {"success": False, "ip": ip_str, "query": raw, "type": ip_type, "message": "IP not found in database"}
+
+        c = self.countries[c_cid] if 0 < c_cid < len(self.countries) else ["", "Unknown", "", ""]
+        iso, country, cc, cn = c[0], c[1], c[2], c[3]
+        region = tz = city = lat = lon = None
+        if 0 < s_cid < len(self.states):
+            sp = str(self.states[s_cid]).split("|")
+            region, tz = (sp[1] or None), (sp[2] or None)
+        if self.cities and 0 < city_cid < len(self.cities):
+            cp = str(self.cities[city_cid]).split("|")
+            if not iso and cp[0]:
+                iso, country = cp[0], cp[0]
+            region, city = (cp[1] or region), (cp[2] or None)
+            try:
+                lat = float(cp[3]) if cp[3] else None
+                lon = float(cp[4]) if cp[4] else None
+            except ValueError:
+                pass
+            tz = cp[5] or tz
+        asn = isp = is_dc = None
+        if 0 < a_cid < len(self.asns):
+            ap = str(self.asns[a_cid]).split("\t")
+            asn = f"AS{ap[0]}" if ap[0] and ap[0] != "0" else None
+            if len(ap) > 1 and ap[1] != "Unknown":
+                isp, is_dc = ap[1], bool(DC_RE.search(ap[1]))
+
+        out = {
+            "success": True, "ip": ip_str, "query": raw, "type": ip_type,
+            "continent": cn or None, "continent_code": cc or None,
+            "country": country or None, "country_code": iso or None, "flag": _iso_to_flag(iso),
+            "region": region, "timezone": tz or self.single_tz.get(iso) or None,
+            "asn": asn, "isp": isp, "is_datacenter": is_dc,
+        }
+        if self.cities is not None:
+            out.update({"city": city, "latitude": lat, "longitude": lon})
+        return out
 
     def lookup_batch(self, ips: list[str]) -> dict:
         results = [self.lookup(x) for x in ips]
         return {"success": True, "count": len(results), "results": results}
 
-    def _search_v4(self, ip_str: str, target: int) -> dict:
-        is_global = self.countries is not None
-        rec_size = 12 if is_global else 32
-        total = os.path.getsize(self.v4_bin_path) // rec_size
-        low, high = 0, total - 1
-        with open(self.v4_bin_path, "rb") as f:
-            while low <= high:
-                mid = (low + high) // 2
-                f.seek(mid * rec_size)
-                buf = f.read(rec_size)
-                if is_global:
-                    s, e, cid = struct.unpack("<III", buf)
-                    if s <= target <= e:
-                        return self._format_cid(ip_str, "IPv4", cid)
-                else:
-                    s, prefix, iso_b, name_b = struct.unpack("!IB2s25s", buf)
-                    e = s + (1 << (32 - prefix)) - 1
-                    if s <= target <= e:
-                        iso = iso_b.rstrip(b"\0").decode("ascii", "ignore")
-                        name = name_b.rstrip(b"\0").decode("utf-8", "ignore")
-                        return {"success": True, "ip": ip_str, "query": ip_str, "type": "IPv4", "country": name or None, "country_code": iso or None, "flag": _iso_to_flag(iso)}
-                if target < s:
-                    high = mid - 1
-                else:
-                    low = mid + 1
-        return {"success": False, "ip": ip_str, "query": ip_str, "type": "IPv4", "message": "IP not found in database"}
+    def _read_index_spans(self, range_file: str, idx_file: str, ids: list[int], is_v6: bool, as_cidr: bool, limit: int) -> list:
+        rp, ip = self._p(range_file), self._p(idx_file)
+        if not ids or not os.path.exists(rp) or not os.path.exists(ip):
+            return []
+        out, addr_cls, max_ip = [], (ipaddress.IPv6Address if is_v6 else ipaddress.IPv4Address), (MAX_V6 if is_v6 else MAX_V4)
+        with open(ip, "rb") as ixf, open(rp, "rb") as rf:
+            imagic, num_ids, _, _ = struct.unpack("<4s3I", ixf.read(16))
+            rmagic, _, rcount, _ = struct.unpack("<4s3I", rf.read(16))
+            if imagic != b"GFI3" or rmagic != (b"GFR6" if is_v6 else b"GFR4"):
+                return []
+            spans_base = 16 + num_ids * 8
+            for cid in ids:
+                if cid <= 0 or cid >= num_ids:
+                    continue
+                ixf.seek(16 + cid * 8)
+                off, cnt = struct.unpack("<II", ixf.read(8))
+                if not cnt:
+                    continue
+                ixf.seek(spans_base + off * 8)
+                raw_spans = ixf.read(cnt * 8)
+                for k in range(0, len(raw_spans), 8):
+                    r0, r1 = struct.unpack("<II", raw_spans[k : k + 8])
+                    s_int = self._read_start(rf, r0, is_v6)
+                    e_int = (self._read_start(rf, r1 + 1, is_v6) - 1) if (r1 + 1 < rcount) else max_ip
+                    if as_cidr:
+                        for net in ipaddress.summarize_address_range(addr_cls(s_int), addr_cls(e_int)):
+                            out.append(str(net))
+                            if len(out) >= limit:
+                                return out
+                    else:
+                        out.append({"start": str(addr_cls(s_int)), "end": str(addr_cls(e_int))})
+                        if len(out) >= limit:
+                            return out
+        return out
 
-    def _search_v6(self, ip_str: str, target: int) -> dict:
-        is_global = self.countries is not None
-        rec_size = 40 if is_global else 32
-        total = os.path.getsize(self.v6_bin_path) // rec_size
-        low, high = 0, total - 1
-        with open(self.v6_bin_path, "rb") as f:
-            while low <= high:
-                mid = (low + high) // 2
-                f.seek(mid * rec_size)
-                buf = f.read(rec_size)
-                if is_global:
-                    s_hi, s_lo, e_hi, e_lo, cid = struct.unpack("<QQQQQ", buf)
-                else:
-                    s_hi, s_lo, e_hi, e_lo = struct.unpack("<QQQQ", buf)
-                s, e = (s_hi << 64) | s_lo, (e_hi << 64) | e_lo
-                if s <= target <= e:
-                    if is_global:
-                        return self._format_cid(ip_str, "IPv6", cid)
-                    return {"success": True, "ip": ip_str, "query": ip_str, "type": "IPv6", "country": "Iran", "country_code": "IR", "flag": _iso_to_flag("IR")}
-                if target < s:
-                    high = mid - 1
-                else:
-                    low = mid + 1
-        return {"success": False, "ip": ip_str, "query": ip_str, "type": "IPv6", "message": "IP not found in database"}
+    def reverse(self, field: str, query: str, ip_version: str = "both", as_cidr: bool = False, limit: int = 5000) -> dict:
+        """Reverse lookup: find IP ranges/CIDRs for a country, asn, isp, state, timezone, or city."""
+        f = (field or "").strip().lower()
+        q = (query or "").strip().lower()
+        ids, mod, rng_pfx = [], "", ""
 
+        if f == "country":
+            ids = [i for i, c in enumerate(self.countries) if i > 0 and (c[0].lower() == q or c[1].lower() == q)]
+            mod, rng_pfx = "country", ""
+        elif f in ("asn", "isp", "org"):
+            q_num = q.lstrip("as")
+            ids = [i for i, row in enumerate(self.asns) if i > 0 and ((f == "asn" and row.split("\t")[0].lower() == q_num) or (f != "asn" and q in row.lower()))]
+            mod, rng_pfx = "asn", ""
+        elif f in ("state", "region", "timezone"):
+            idx_pos = 2 if f == "timezone" else 1
+            ids = [i for i, row in enumerate(self.states) if i > 0 and len(row.split("|")) > idx_pos and q in row.split("|")[idx_pos].lower()]
+            mod, rng_pfx = "state", ""
+        elif f == "city" and self.cities:
+            ids = [i for i, row in enumerate(self.cities) if i > 0 and len(row.split("|")) > 2 and q in row.split("|")[2].lower()]
+            mod, rng_pfx = "city", "city-"
+        else:
+            return {"success": False, "message": f"Unsupported field or missing dictionary: {field}"}
 
-# Example Usage:
-# geo = GeoForgeClient("https://geoforge.your-subdomain.workers.dev", token="tk_your_token")
-# if not geo.is_country("8.8.8.8", ["IR", "TR"]):
-#     print("Blocked or unsupported country!")
-#
-# offline = GeoForgeBinary(v4_bin_path="db-v4-global.bin", countries_json_path="countries.json")
-# res = offline.allow_only("5.200.1.1", "IR")  # returns dict or False
+        v4 = self._read_index_spans(f"v4-{rng_pfx}ranges.bin", f"v4-{mod}.idx.bin", ids, False, as_cidr, limit) if ip_version in ("both", "v4", "4") else []
+        v6 = self._read_index_spans(f"v6-{rng_pfx}ranges.bin", f"v6-{mod}.idx.bin", ids, True, as_cidr, limit) if (ip_version in ("both", "v6", "6") and mod != "state") else []
+        return {"success": True, "field": f, "query": query, "ipv4_count": len(v4), "ipv6_count": len(v6), "ipv4": v4, "ipv6": v6}

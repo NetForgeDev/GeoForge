@@ -91,7 +91,7 @@
 اکشن علاوه بر اجرای خودکار هفتگی (دوشنبه‌ها ساعت 03:00 UTC)، سه حالت دستی دارد:
 - **`all`** — ساخت دیتابیس، انتشار Release تاریخ‌دار و دیپلوی ورکر.
 - **`db_only`** — فقط ساخت فایل‌های `.bin` و آپلود در Releases (بدون دیپلوی ورکر).
-- **`deploy_only`** — دانلود `GeoForge.Global-Extended.IPv4_IPv6.zip` از آخرین Release (یا `UPSTREAM_REPO`) و آپدیت ورکر. در Releases همچنین پکیج‌های `GeoForge.Global-IPv4_IPv6.zip`، `GeoForge.Iran-IPv4_IPv6.zip` و پکیج کامل `GeoForge.Full-IPv4_IPv6.zip` (شامل شهر و مختصات) منتشر می‌شوند.
+- **`deploy_only`** — دانلود `GeoForge.Global-IPv4_IPv6.zip` از آخرین Release (یا `UPSTREAM_REPO`) و استخراج فقط فایل‌های سبک مورد نیاز ورکر (`v4/v6-ranges`, `country`, `asn`, `state`, `dict.json`, `meta.json`). در Releases فقط **۲ پکیج ماژولار V3** (`GeoForge.Global-IPv4_IPv6.zip` و `GeoForge.Iran-IPv4_IPv6.zip`) به همراه گزارش کامل منابع (`BUILD_INFO`) و جدول خودکار در متن Release منتشر می‌شوند.
 
 > **نکته (فقط ساخت دیتابیس در اجرای هفتگی):** اگر می‌خواهید کرون هفتگی فقط فایل‌های `.bin` و Release را بسازد و به کلودفلر دیپلوی نکند، در مسیر **Settings ← Secrets and variables ← Actions ← Variables** یک متغیر به نام `WEEKLY_MODE` با مقدار `db_only` اضافه کنید.
 >
@@ -149,7 +149,7 @@ curl -X POST -H "Content-Type: application/json" \
 در پوشه `sdk/` فایل‌های آماده و بدون وابستگی برای زبان‌های **PHP** (`sdk/php/GeoForge.php`)، **Python** (`sdk/python/geoforge.py`) و **JavaScript** (`sdk/js/geoforge.js`) قرار دارند:
 
 - **حالت اتصال به API کلودفلر:** متدهای آماده `lookup`، `lookupBatch`، `isCountry`، `allowOnly` و `isBlocked` (در صورت مطابقت نداشتن کشور یا محدودیت دسترسی، مقدار `false` برمی‌گرداند).
-- **حالت خواندن مستقیم و آفلاین `.bin` (در PHP و پایتون):** جستجوی دودویی مستقیم روی فایل‌های باینری روی هاست یا سرور بدون نیاز به اینترنت.
+- **حالت آفلاین ماژولار V3 (در PHP و پایتون):** کافیست مسیر پوشه استخراج‌شده جهانی یا ایران را به `GeoForge::fromDirectory('./db')` یا `GeoForgeBinary('./db')` بدهید؛ به‌صورت خودکار ستون‌های موجود را می‌شناسد و هم **جستجوی مستقیم** (با فقط ۱ بار Binary Search) و هم **جستجوی معکوس (`reverse`)** بر اساس کشور، ASN، ISP، استان، تایم‌زون و شهر را با فایل‌های `*.idx.bin` در چند میلی‌ثانیه انجام می‌دهد.
 
 ---
 
