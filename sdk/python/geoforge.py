@@ -160,29 +160,36 @@ class GeoForgeBinary(_BaseFilterMixin):
 
         is_v6 = isinstance(addr, ipaddress.IPv6Address)
         pfx, ip_str, ip_type, target = ("v6" if is_v6 else "v4"), str(addr), ("IPv6" if is_v6 else "IPv4"), int(addr)
+        c_path, a_path, s_path = self._p(f"{pfx}-country.bin"), self._p(f"{pfx}-asn.bin"), self._p("v4-state.bin")
+        has_country, has_asn = os.path.exists(c_path), os.path.exists(a_path)
+        has_state = (not is_v6) and os.path.exists(s_path)
+        has_city = self.cities is not None and os.path.exists(self._p(f"{pfx}-city-ranges.bin")) and os.path.exists(self._p(f"{pfx}-city.bin"))
+
         row_idx = self._bsearch_ranges(self._p(f"{pfx}-ranges.bin"), target, is_v6)
-        c_cid = self._read_col(self._p(f"{pfx}-country.bin"), row_idx)
-        a_cid = self._read_col(self._p(f"{pfx}-asn.bin"), row_idx)
-        s_cid = 0 if is_v6 else self._read_col(self._p("v4-state.bin"), row_idx)
+        c_cid = self._read_col(c_path, row_idx) if has_country else 0
+        a_cid = self._read_col(a_path, row_idx) if has_asn else 0
+        s_cid = self._read_col(s_path, row_idx) if has_state else 0
+        city_cid = self._read_col(self._p(f"{pfx}-city.bin"), self._bsearch_ranges(self._p(f"{pfx}-city-ranges.bin"), target, is_v6)) if has_city else 0
 
-        city_cid = 0
-        if self.cities and os.path.exists(self._p(f"{pfx}-city-ranges.bin")):
-            c_row = self._bsearch_ranges(self._p(f"{pfx}-city-ranges.bin"), target, is_v6)
-            city_cid = self._read_col(self._p(f"{pfx}-city.bin"), c_row)
-
-        if not c_cid and not a_cid and not city_cid:
+        if not c_cid and not a_cid and not s_cid and not city_cid:
             return {"success": False, "ip": ip_str, "query": raw, "type": ip_type, "message": "IP not found in database"}
 
-        c = self.countries[c_cid] if 0 < c_cid < len(self.countries) else ["", "Unknown", "", ""]
-        iso, country, cc, cn = c[0], c[1], c[2], c[3]
+        out = {"success": True, "ip": ip_str, "query": raw, "type": ip_type}
+        iso = ""
+        if has_country:
+            c = self.countries[c_cid] if 0 < c_cid < len(self.countries) else ["", "", "", ""]
+            iso = c[0] or ""
+            out.update({"continent": c[3] or None, "continent_code": c[2] or None, "country": c[1] or None, "country_code": iso or None, "flag": _iso_to_flag(iso)})
+
         region = tz = city = lat = lon = None
-        if 0 < s_cid < len(self.states):
+        if has_state and 0 < s_cid < len(self.states):
             sp = str(self.states[s_cid]).split("|")
             region, tz = (sp[1] or None), (sp[2] or None)
-        if self.cities and 0 < city_cid < len(self.cities):
+        if has_city and 0 < city_cid < len(self.cities):
             cp = str(self.cities[city_cid]).split("|")
-            if not iso and cp[0]:
-                iso, country = cp[0], cp[0]
+            if not has_country and cp[0]:
+                iso = cp[0]
+                out.update({"country_code": iso, "flag": _iso_to_flag(iso)})
             region, city = (cp[1] or region), (cp[2] or None)
             try:
                 lat = float(cp[3]) if cp[3] else None
@@ -190,22 +197,20 @@ class GeoForgeBinary(_BaseFilterMixin):
             except ValueError:
                 pass
             tz = cp[5] or tz
-        asn = isp = is_dc = None
-        if 0 < a_cid < len(self.asns):
-            ap = str(self.asns[a_cid]).split("\t")
-            asn = f"AS{ap[0]}" if ap[0] and ap[0] != "0" else None
-            if len(ap) > 1 and ap[1] != "Unknown":
-                isp, is_dc = ap[1], bool(DC_RE.search(ap[1]))
 
-        out = {
-            "success": True, "ip": ip_str, "query": raw, "type": ip_type,
-            "continent": cn or None, "continent_code": cc or None,
-            "country": country or None, "country_code": iso or None, "flag": _iso_to_flag(iso),
-            "region": region, "timezone": tz or self.single_tz.get(iso) or None,
-            "asn": asn, "isp": isp, "is_datacenter": is_dc,
-        }
-        if self.cities is not None:
+        if has_state or has_city:
+            out["region"] = region
+        if has_state or has_city or (has_country and iso in self.single_tz):
+            out["timezone"] = tz or self.single_tz.get(iso) or None
+        if has_city:
+            if not has_country and "country_code" not in out:
+                out.update({"country_code": None, "flag": "🌐"})
             out.update({"city": city, "latitude": lat, "longitude": lon})
+        if has_asn:
+            ap = str(self.asns[a_cid]).split("\t") if 0 < a_cid < len(self.asns) else ["", ""]
+            asn = f"AS{ap[0]}" if ap[0] and ap[0] != "0" else None
+            isp = ap[1] if len(ap) > 1 and ap[1] != "Unknown" else None
+            out.update({"asn": asn, "isp": isp, "is_datacenter": bool(DC_RE.search(isp)) if isp else None})
         return out
 
     def lookup_batch(self, ips: list[str]) -> dict:

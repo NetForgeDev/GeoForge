@@ -104,22 +104,41 @@ export function ipv6ToPair(ip) {
   ];
 }
 
-function buildResult(countryCid, asnCid, stateCid) {
-  const [country_code, country, continent_code, continent] = countries[countryCid] || ["", "Unknown", "", ""];
-  const [, region, tz] = stateCid > 0 ? String(states[stateCid] || "").split("|") : ["", "", ""];
-  const [asnNum, org] = asnCid > 0 ? String(asns[asnCid] || "").split("\t") : ["", ""];
-  const asn = asnNum && asnNum !== "0" ? `AS${asnNum}` : null;
-  const isp = org && org !== "Unknown" ? org : null;
-  return {
-    country: country || null, country_code: country_code || null,
-    continent: continent || null, continent_code: continent_code || null,
-    flag: isoToFlag(country_code),
-    region: region || null, timezone: tz || singleCountryTz[country_code] || null,
-    asn, isp, is_datacenter: isp ? DC_REGEX.test(isp) : null,
-  };
+const COUNTRY_KEYS = ["country", "country_code", "continent", "continent_code", "flag"];
+const ASN_KEYS = ["asn", "isp", "is_datacenter"];
+const wantAny = (fs, keys) => !fs || keys.some((k) => fs.has(k));
+
+function buildResult({ countryCid, asnCid, stateCid, hasCountry, hasAsn, hasState, fs }) {
+  const out = {};
+  let iso = "";
+  if (hasCountry) {
+    const [ccode, country, contCode, cont] = countries[countryCid] || ["", "Unknown", "", ""];
+    iso = ccode || "";
+    if (!fs || fs.has("country")) out.country = country || null;
+    if (!fs || fs.has("country_code")) out.country_code = iso || null;
+    if (!fs || fs.has("continent")) out.continent = cont || null;
+    if (!fs || fs.has("continent_code")) out.continent_code = contCode || null;
+    if (!fs || fs.has("flag")) out.flag = isoToFlag(iso);
+  }
+  if (hasState) {
+    const [, region, tz] = stateCid > 0 ? String(states[stateCid] || "").split("|") : ["", "", ""];
+    if (!fs || fs.has("region")) out.region = region || null;
+    if (!fs || fs.has("timezone")) out.timezone = tz || singleCountryTz[iso] || null;
+  } else if (hasCountry && (!fs || fs.has("timezone")) && singleCountryTz[iso]) {
+    out.timezone = singleCountryTz[iso];
+  }
+  if (hasAsn) {
+    const [asnNum, org] = asnCid > 0 ? String(asns[asnCid] || "").split("\t") : ["", ""];
+    const asn = asnNum && asnNum !== "0" ? `AS${asnNum}` : null;
+    const isp = org && org !== "Unknown" ? org : null;
+    if (!fs || fs.has("asn")) out.asn = asn;
+    if (!fs || fs.has("isp")) out.isp = isp;
+    if (!fs || fs.has("is_datacenter")) out.is_datacenter = isp ? DC_REGEX.test(isp) : null;
+  }
+  return out;
 }
 
-export function lookupV4(ipInt) {
+export function lookupV4(ipInt, fs = null) {
   const oct = ipInt >>> 24;
   let low = v4JumpStart[oct], high = v4JumpEnd[oct];
   if (low === -1) return null;
@@ -129,11 +148,23 @@ export function lookupV4(ipInt) {
     if (v4Starts[mid] <= ipInt) { ans = mid; low = mid + 1; }
     else high = mid - 1;
   }
-  const cid = v4Country[ans];
-  return cid ? buildResult(cid, readU24(v4AsnBytes, ans), v4State[ans]) : null;
+  const hasCountry = v4Country.length > 0;
+  const cid = hasCountry ? v4Country[ans] : 0;
+  if (hasCountry && !cid) return null;
+  const hasAsn = v4AsnBytes.length > 0 && wantAny(fs, ASN_KEYS);
+  const hasState = v4State.length > 0 && (!fs || fs.has("region") || fs.has("timezone"));
+  return buildResult({
+    countryCid: cid,
+    asnCid: hasAsn ? readU24(v4AsnBytes, ans) : 0,
+    stateCid: hasState ? v4State[ans] : 0,
+    hasCountry: hasCountry && (wantAny(fs, COUNTRY_KEYS) || (!fs || fs.has("timezone"))),
+    hasAsn,
+    hasState,
+    fs,
+  });
 }
 
-export function lookupV6(hi, lo) {
+export function lookupV6(hi, lo, fs = null) {
   let low = 0, high = v6Count - 1, ans = -1;
   while (low <= high) {
     const mid = (low + high) >>> 1;
@@ -142,8 +173,19 @@ export function lookupV6(hi, lo) {
     else high = mid - 1;
   }
   if (ans < 0) return null;
-  const cid = v6Country[ans];
-  return cid ? buildResult(cid, readU24(v6AsnBytes, ans), 0) : null;
+  const hasCountry = v6Country.length > 0;
+  const cid = hasCountry ? v6Country[ans] : 0;
+  if (hasCountry && !cid) return null;
+  const hasAsn = v6AsnBytes.length > 0 && wantAny(fs, ASN_KEYS);
+  return buildResult({
+    countryCid: cid,
+    asnCid: hasAsn ? readU24(v6AsnBytes, ans) : 0,
+    stateCid: 0,
+    hasCountry: hasCountry && (wantAny(fs, COUNTRY_KEYS) || (!fs || fs.has("timezone"))),
+    hasAsn,
+    hasState: false,
+    fs,
+  });
 }
 
 export function extractHostname(raw) {

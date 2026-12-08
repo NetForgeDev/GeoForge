@@ -133,49 +133,54 @@ class GeoForge {
         }
         $pfx = $isV6 ? 'v6' : 'v4'; $type = $isV6 ? 'IPv6' : 'IPv4';
         $target = $isV6 ? $bin16 : (float) sprintf('%u', ip2long($raw));
-        $row = self::bsearchRanges($this->p("$pfx-ranges.bin"), $target, $isV6);
-        $cCid = self::readCol($this->p("$pfx-country.bin"), $row);
-        $aCid = self::readCol($this->p("$pfx-asn.bin"), $row);
-        $sCid = $isV6 ? 0 : self::readCol($this->p('v4-state.bin'), $row);
+        $cPath = $this->p("$pfx-country.bin"); $aPath = $this->p("$pfx-asn.bin"); $sPath = $this->p('v4-state.bin');
+        $hasCountry = file_exists($cPath); $hasAsn = file_exists($aPath); $hasState = !$isV6 && file_exists($sPath);
+        $hasCity = $this->cities !== null && file_exists($this->p("$pfx-city-ranges.bin")) && file_exists($this->p("$pfx-city.bin"));
 
-        $cityCid = 0;
-        if ($this->cities !== null && file_exists($this->p("$pfx-city-ranges.bin"))) {
-            $cRow = self::bsearchRanges($this->p("$pfx-city-ranges.bin"), $target, $isV6);
-            $cityCid = self::readCol($this->p("$pfx-city.bin"), $cRow);
-        }
-        if (!$cCid && !$aCid && !$cityCid) {
+        $row = self::bsearchRanges($this->p("$pfx-ranges.bin"), $target, $isV6);
+        $cCid = $hasCountry ? self::readCol($cPath, $row) : 0;
+        $aCid = $hasAsn ? self::readCol($aPath, $row) : 0;
+        $sCid = $hasState ? self::readCol($sPath, $row) : 0;
+        $cityCid = $hasCity ? self::readCol($this->p("$pfx-city.bin"), self::bsearchRanges($this->p("$pfx-city-ranges.bin"), $target, $isV6)) : 0;
+
+        if (!$cCid && !$aCid && !$sCid && !$cityCid) {
             return ['success' => false, 'ip' => $raw, 'query' => $ip, 'type' => $type, 'message' => 'IP not found in database'];
         }
 
-        $c = ($cCid > 0 && isset($this->countries[$cCid])) ? $this->countries[$cCid] : ['', 'Unknown', '', ''];
-        [$iso, $country, $cc, $cn] = [$c[0], $c[1], $c[2], $c[3]];
+        $out = ['success' => true, 'ip' => $raw, 'query' => $ip, 'type' => $type];
+        $iso = '';
+        if ($hasCountry) {
+            $c = ($cCid > 0 && isset($this->countries[$cCid])) ? $this->countries[$cCid] : ['', '', '', ''];
+            $iso = $c[0] ?? '';
+            $out += ['continent' => ($c[3] ?? '') ?: null, 'continent_code' => ($c[2] ?? '') ?: null, 'country' => ($c[1] ?? '') ?: null, 'country_code' => $iso ?: null, 'flag' => self::isoToFlag($iso)];
+        }
+
         $region = null; $tz = null; $city = null; $lat = null; $lon = null;
-        if ($sCid > 0 && isset($this->states[$sCid])) {
+        if ($hasState && $sCid > 0 && isset($this->states[$sCid])) {
             $sp = explode('|', (string) $this->states[$sCid]);
             $region = ($sp[1] ?? '') ?: null; $tz = ($sp[2] ?? '') ?: null;
         }
-        if ($this->cities !== null && $cityCid > 0 && isset($this->cities[$cityCid])) {
+        if ($hasCity && $cityCid > 0 && isset($this->cities[$cityCid])) {
             $cp = explode('|', (string) $this->cities[$cityCid]);
-            if (!$iso && !empty($cp[0])) { $iso = $cp[0]; $country = $cp[0]; }
+            if (!$hasCountry && !empty($cp[0])) { $iso = $cp[0]; $out += ['country_code' => $iso, 'flag' => self::isoToFlag($iso)]; }
             $region = ($cp[1] ?? '') ?: $region; $city = ($cp[2] ?? '') ?: null;
             if (isset($cp[3]) && $cp[3] !== '') $lat = (float) $cp[3];
             if (isset($cp[4]) && $cp[4] !== '') $lon = (float) $cp[4];
             $tz = ($cp[5] ?? '') ?: $tz;
         }
-        $asn = null; $isp = null; $isDc = null;
-        if ($aCid > 0 && isset($this->asns[$aCid])) {
-            $ap = explode("\t", (string) $this->asns[$aCid], 2);
-            if (!empty($ap[0]) && $ap[0] !== '0') $asn = 'AS' . $ap[0];
-            if (!empty($ap[1]) && $ap[1] !== 'Unknown') { $isp = $ap[1]; $isDc = preg_match(self::DC_REGEX, $isp) === 1; }
+
+        if ($hasState || $hasCity) $out['region'] = $region;
+        if ($hasState || $hasCity || ($hasCountry && isset($this->singleTz[$iso]))) $out['timezone'] = $tz ?: ($this->singleTz[$iso] ?? null);
+        if ($hasCity) {
+            if (!$hasCountry && !isset($out['country_code'])) $out += ['country_code' => null, 'flag' => '🌐'];
+            $out += ['city' => $city, 'latitude' => $lat, 'longitude' => $lon];
         }
-        $out = [
-            'success' => true, 'ip' => $raw, 'query' => $ip, 'type' => $type,
-            'continent' => $cn ?: null, 'continent_code' => $cc ?: null,
-            'country' => $country ?: null, 'country_code' => $iso ?: null, 'flag' => self::isoToFlag($iso),
-            'region' => $region, 'timezone' => $tz ?: ($this->singleTz[$iso] ?? null),
-            'asn' => $asn, 'isp' => $isp, 'is_datacenter' => $isDc,
-        ];
-        if ($this->cities !== null) { $out['city'] = $city; $out['latitude'] = $lat; $out['longitude'] = $lon; }
+        if ($hasAsn) {
+            $ap = ($aCid > 0 && isset($this->asns[$aCid])) ? explode("\t", (string) $this->asns[$aCid], 2) : ['', ''];
+            $asn = (!empty($ap[0]) && $ap[0] !== '0') ? 'AS' . $ap[0] : null;
+            $isp = (!empty($ap[1]) && $ap[1] !== 'Unknown') ? $ap[1] : null;
+            $out += ['asn' => $asn, 'isp' => $isp, 'is_datacenter' => $isp !== null ? (preg_match(self::DC_REGEX, $isp) === 1) : null];
+        }
         return $out;
     }
 

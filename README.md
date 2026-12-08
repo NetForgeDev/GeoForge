@@ -33,7 +33,7 @@
 - **Standard GeoIP JSON Format:** Clean responses with `success`, `ip`, `query`, `type`, `continent`, `continent_code`, `country`, `country_code`, and zero-byte computed emoji `flag`.
 - **Built-in Control Plane (`/admin`):** Dark glassmorphic dashboard with live edge telemetry, single & bulk playground (`POST /batch` up to 500 IPs / ~48 unique domains), and ready-to-use cURL/JS/PHP/Python snippets.
 - **Global Traffic Analytics (Optional):** Powered by Cloudflare Workers Analytics Engine (`24h` / `7d` / `30d` SVG timeline chart, success rate, top countries, top app tokens, and top edge PoPs across all 300+ datacenters).
-- **Per-App Token & Country Rules:** Create, edit, pause, expire, or regenerate API keys with visual country allowlists (e.g., restrict a token to `IR` or `IR,DE,TR` directly on the global DB).
+- **Per-App Token & Country Rules:** Create, edit, pause, expire, or regenerate API keys with visual country allowlists (e.g., restrict a token to `IR` or `IR,DE,TR`) and choose exact **Allowed Response Fields** per token so unrequested modules/regexes are skipped for maximum speed.
 - **Dynamic Security Settings:** Random generators for custom admin URL paths (`/cp-xxxx`) and strong admin passwords, configurable edge cache TTL, and optional public/auth mode.
 - **Automated Weekly Pipeline:** GitHub Actions downloads fresh GeoLite2 CSVs every Monday, builds optimized `.bin` files, publishes dated GitHub Releases, and deploys to Cloudflare Workers.
 
@@ -161,6 +161,36 @@ Ready-to-use, zero-dependency libraries are included in `sdk/` for **PHP** (`sdk
 
 - **API Mode:** Connects to your GeoForge Cloudflare Worker (`lookup`, `lookupBatch`, `isCountry`, `allowOnly`, `isBlocked` — returns `false` if a country does not match or is restricted).
 - **Offline V3 Columnar Mode (PHP & Python):** Point `GeoForge::fromDirectory('./db')` or `GeoForgeBinary('./db')` at any extracted Global or Iran ZIP folder. Supports pluggable modules (keep only the columns your hardware needs), single-search Forward lookups (`country`, `region`, `city`, `lat/lon`, `timezone`, `asn`, `isp`, `is_datacenter`), and millisecond **Reverse Lookups** via `*.idx.bin` (`reverse('country'|'asn'|'isp'|'state'|'timezone'|'city', query)`).
+
+### Modular V3 Files Guide (Global & Iran ZIPs)
+You never need to configure file paths manually — just extract the ZIP into a folder and pass that folder to the SDK. If you delete an optional module, its keys are cleanly **omitted** from the JSON (not set to `null`):
+
+| File(s) | Role | Optional? |
+| :--- | :--- | :--- |
+| `dict.json` | Countries, ASNs & States dictionary | Required (unless using `cities.json` alone) |
+| `v4-ranges.bin` / `v6-ranges.bin` | Master `start_ip` index | Required for IPv4 / IPv6 lookups |
+| `v4-country.bin` / `v6-country.bin` | Country, ISO, Continent & Flag | Optional |
+| `v4-asn.bin` / `v6-asn.bin` | `asn`, `isp`, `is_datacenter` | Optional |
+| `v4-state.bin` | `region` & `timezone` | Optional |
+| `*-city-ranges.bin`, `*-city.bin`, `cities.json` | `city`, `latitude`, `longitude` | Optional (delete to save ~130 MB) |
+| `*.idx.bin` (`v4-country.idx.bin`, etc.) | **Reverse lookup** CSR indexes | Optional (delete any you don't reverse-query) |
+| `BUILD_INFO.*`, `meta.json` | Build source & stats report | Informational only |
+
+```php
+// PHP (Offline Folder + Reverse Lookup)
+require_once 'sdk/php/GeoForge.php';
+$geo = GeoForge::fromDirectory(__DIR__ . '/db');
+$info = $geo->lookup('8.8.8.8');
+$iranIps = $geo->reverse('country', 'IR', 'v4'); // needs v4-country.idx.bin
+```
+
+```python
+# Python (Offline Folder + Reverse Lookup)
+from sdk.python.geoforge import GeoForgeBinary
+geo = GeoForgeBinary('./db')
+info = geo.lookup('8.8.8.8')
+google_cidrs = geo.reverse('asn', 'AS15169', as_cidr=True)  # needs v4/v6-asn.idx.bin
+```
 
 ---
 

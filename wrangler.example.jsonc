@@ -5,7 +5,7 @@
   "kv_namespaces": [
     {
       "binding": "GEOIP_KV",
-      "id": "718ef291fe574df48d5c3010d06cf62d"
+      "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
     }
   ]
 }

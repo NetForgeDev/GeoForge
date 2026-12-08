@@ -304,6 +304,17 @@
                 <input class="input" id="countrySearch" placeholder="Search country name or ISO (e.g. Iran or IR)..." oninput="renderCountryGrid()" />
                 <div id="countryGrid" class="country-grid"></div>
               </div>
+              <div class="picker-box" style="margin-top:10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:12px;">Response Fields (<span id="fieldModeLbl">All Fields</span>)</strong>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn sec sm" onclick="setFieldPreset([])">All</button>
+                    <button type="button" class="btn sec sm" onclick="setFieldPreset(['country','country_code','flag'])">Country &amp; Flag</button>
+                    <button type="button" class="btn sec sm" onclick="setFieldPreset(['asn','isp','is_datacenter'])">ASN / Datacenter</button>
+                  </div>
+                </div>
+                <div id="fieldChips" class="chips" style="margin-bottom:0;"></div>
+              </div>
             </form>
           </div>
 
@@ -355,7 +366,7 @@
   <div id="toast" class="toast hidden"></div>
   <script>
     let stateData = null, activeSnippet = "curl", activeToken = "__admin__", editingTokenId = null, activeAeDays = 7;
-    const selectedCountries = new Set();
+    const selectedCountries = new Set(), selectedFields = new Set(), ALL_FIELDS = ["country","country_code","continent","continent_code","flag","region","timezone","asn","isp","is_datacenter"];
     const $ = (id) => document.getElementById(id);
     const ADMIN_BASE = location.pathname.replace(/\/+$/, "") || "/admin";
     const TITLES = { overview: "Overview", playground: "API Playground", tokens: "Apps & Tokens", settings: "Settings" };
@@ -435,11 +446,26 @@
       sel.value = [...sel.options].some((o) => o.value === activeToken) ? activeToken : "__admin__";
       activeToken = sel.value;
       renderCountryGrid(); renderTokens(); updateSnippets();
+      renderFieldChips();
     }
 
     function togglePickerBox() { $("countryPickerBox").classList.toggle("hidden", $("tkAccessMode").value !== "selected"); }
     function quickAdd(code) { selectedCountries.add(code); renderCountryGrid(); }
     function clearCountries() { selectedCountries.clear(); renderCountryGrid(); }
+
+    function setFieldPreset(list) { selectedFields.clear(); list.forEach((f) => selectedFields.add(f)); renderFieldChips(); }
+    function renderFieldChips() {
+      const box = $("fieldChips"); box.innerHTML = "";
+      $("fieldModeLbl").textContent = selectedFields.size ? `${selectedFields.size} selected (faster)` : "All Fields";
+      ALL_FIELDS.forEach((f) => {
+        const active = selectedFields.has(f);
+        const btn = document.createElement("button"); btn.type = "button";
+        btn.className = `c-opt ${active ? "sel" : ""}`; btn.style.width = "auto";
+        btn.textContent = f;
+        btn.onclick = () => { active ? selectedFields.delete(f) : selectedFields.add(f); renderFieldChips(); };
+        box.appendChild(btn);
+      });
+    }
 
     function renderCountryGrid() {
       if (!stateData?.countries) return;
@@ -470,8 +496,10 @@
       selectedCountries.clear();
       const list = Array.isArray(tk.allowedCountries) && tk.allowedCountries.length ? tk.allowedCountries : (tk.scope === "iran" ? ["IR"] : []);
       list.forEach((c) => selectedCountries.add(c));
+      selectedFields.clear();
+      (Array.isArray(tk.allowedFields) ? tk.allowedFields : []).forEach((f) => selectedFields.add(f));
       $("tkAccessMode").value = selectedCountries.size ? "selected" : "all";
-      togglePickerBox(); renderCountryGrid();
+      togglePickerBox(); renderCountryGrid(); renderFieldChips();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
@@ -480,7 +508,7 @@
       $("tkFormTitle").textContent = "Create App API Token";
       $("tkSubmitBtn").textContent = "Create Token";
       $("tkCancelEdit").classList.add("hidden");
-      $("createTokenForm").reset(); selectedCountries.clear(); togglePickerBox(); renderCountryGrid();
+      $("createTokenForm").reset(); selectedCountries.clear(); selectedFields.clear(); togglePickerBox(); renderCountryGrid(); renderFieldChips();
     }
 
     function renderTokens() {
@@ -500,6 +528,9 @@
           list.slice(0, 5).forEach((c) => { const b = document.createElement("span"); b.className = "badge warn"; b.textContent = `${isoFlag(c)} ${c}`; col2.appendChild(b); });
           if (list.length > 5) { const m = document.createElement("span"); m.className = "badge"; m.textContent = `+${list.length - 5}`; col2.appendChild(m); }
         } else { const b = document.createElement("span"); b.className = "badge ok"; b.textContent = "All Countries"; col2.appendChild(b); }
+        if (Array.isArray(tk.allowedFields) && tk.allowedFields.length) {
+          const fb = document.createElement("span"); fb.className = "badge"; fb.textContent = `${tk.allowedFields.length} fields`; fb.title = tk.allowedFields.join(", "); col2.appendChild(fb);
+        }
 
         const col3 = document.createElement("div");
         const expired = tk.expiresAt && Date.parse(tk.expiresAt) < Date.now();
@@ -553,7 +584,7 @@
         const fl = document.createElement("div"); fl.className = "res-flag"; fl.textContent = d.flag || "🌐";
         const info = document.createElement("div"); info.style.minWidth = "0";
         const h = document.createElement("div"); h.style.cssText = "font-size:16px;font-weight:700;";
-        h.textContent = `${d.country || "Unknown"} (${d.country_code || "--"})`;
+        h.textContent = (d.country || d.country_code) ? `${d.country || d.country_code}${d.country_code ? ` (${d.country_code})` : ""}` : (d.isp || d.asn || "Lookup Matched");
         const sub = document.createElement("div"); sub.style.cssText = "color:var(--tx-2);font-size:12px;margin-top:3px;overflow-wrap:anywhere;";
         const extra = [d.region, d.timezone, d.asn ? `${d.asn}${d.isp ? " · " + d.isp : ""}` : d.isp].filter(Boolean).join(" · ");
         sub.textContent = `IP: ${d.ip} · ${d.type} · ${d.continent || "N/A"}${extra ? " · " + extra : ""}`;
@@ -613,7 +644,7 @@
       e.preventDefault();
       const allowedCountries = $("tkAccessMode").value === "selected" ? [...selectedCountries] : [];
       if ($("tkAccessMode").value === "selected" && !allowedCountries.length) return alert("Select at least one country or switch to All Countries.");
-      const payload = { ...(editingTokenId ? { action: "update", id: editingTokenId } : {}), name: $("tkName").value, allowedCountries, expiresDays: $("tkExpires").value, note: $("tkNote").value };
+      const payload = { ...(editingTokenId ? { action: "update", id: editingTokenId } : {}), name: $("tkName").value, allowedCountries, allowedFields: [...selectedFields], expiresDays: $("tkExpires").value, note: $("tkNote").value };
       const r = await fetch(`${ADMIN_BASE}/api/tokens`, { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload) });
       if (r.ok) { notify(editingTokenId ? "Token updated!" : "Token created!"); resetTokenForm(); loadState(); }
     };

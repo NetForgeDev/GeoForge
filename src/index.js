@@ -29,9 +29,16 @@ function parseCountries(raw) {
   return [...new Set(arr.map((s) => String(s).trim().toUpperCase()).filter((s) => /^[A-Z]{2}$/.test(s)))];
 }
 
+const VALID_FIELDS = new Set(["country", "country_code", "continent", "continent_code", "flag", "region", "timezone", "asn", "isp", "is_datacenter"]);
+
+function parseFields(raw) {
+  const arr = Array.isArray(raw) ? raw : String(raw || "").split(",");
+  return [...new Set(arr.map((s) => String(s).trim().toLowerCase()).filter((s) => VALID_FIELDS.has(s)))];
+}
+
 async function authorizeApi(request, url, env, settings, bodyToken = "") {
   const rawToken = extractApiToken(request, url) || String(bodyToken || "").trim();
-  if (!settings.requireAuth) return { ok: true, allowedCountries: null, tokenId: rawToken || "public" };
+  if (!settings.requireAuth) return { ok: true, allowedCountries: null, allowedFields: null, tokenId: rawToken || "public" };
   const tokenObj = (await getTokens(env))[rawToken];
   if (!tokenObj || !tokenObj.active) {
     return { error: json({ success: false, message: "Invalid or missing API token" }, 401), tokenId: rawToken || "none" };
@@ -42,7 +49,8 @@ async function authorizeApi(request, url, env, settings, bodyToken = "") {
   const allowedCountries = Array.isArray(tokenObj.allowedCountries) && tokenObj.allowedCountries.length
     ? tokenObj.allowedCountries
     : (tokenObj.scope === "iran" ? ["IR"] : null);
-  return { ok: true, allowedCountries, tokenId: rawToken };
+  const allowedFields = Array.isArray(tokenObj.allowedFields) && tokenObj.allowedFields.length ? tokenObj.allowedFields : null;
+  return { ok: true, allowedCountries, allowedFields, tokenId: rawToken };
 }
 
 function cleanTarget(raw) {
@@ -54,7 +62,7 @@ function cleanTarget(raw) {
   return v4Port ? v4Port[1] : s;
 }
 
-async function lookupSingle(rawInput, settings, allowedCountries) {
+async function lookupSingle(rawInput, settings, allowedCountries, allowedFields = null) {
   const query = String(rawInput || "").trim();
   const target = cleanTarget(query);
   let v4Int = ipv4ToUint32(target);
@@ -86,17 +94,20 @@ async function lookupSingle(rawInput, settings, allowedCountries) {
   }
 
   const type = v4Int !== null ? "IPv4" : "IPv6";
-  const loc = v4Int !== null ? lookupV4(v4Int) : lookupV6(v6Pair[0], v6Pair[1]);
+  const fieldSet = allowedFields && allowedFields.length ? new Set(allowedFields) : null;
+  const queryFs = (allowedCountries && fieldSet && !fieldSet.has("country_code")) ? new Set([...fieldSet, "country_code"]) : fieldSet;
+  const loc = v4Int !== null ? lookupV4(v4Int, queryFs) : lookupV6(v6Pair[0], v6Pair[1], queryFs);
   if (!loc) {
     return { status: 404, body: { success: false, ip: resolvedIp, query, type, message: "IP not found in database" } };
   }
   if (allowedCountries && (!loc.country_code || !allowedCountries.includes(loc.country_code))) {
     return { status: 403, body: { success: false, ip: resolvedIp, query, type, message: "Country access restricted for this API token" } };
   }
+  if (fieldSet && !fieldSet.has("country_code")) delete loc.country_code;
   return { status: 200, body: { success: true, ip: resolvedIp, query, type, ...loc } };
 }
 
-async function runBatch(rawIps, settings, allowedCountries) {
+async function runBatch(rawIps, settings, allowedCountries, allowedFields = null) {
   const items = rawIps.slice(0, 500).map((s) => String(s || "").trim());
   const budget = { left: 48 };
   const dnsCache = new Map();
@@ -137,11 +148,11 @@ async function runBatch(rawIps, settings, allowedCountries) {
             return { success: false, ip: null, query: item, message: "Skipped: batch DNS limit reached (max ~48 domain lookups per request)" };
           }
           if (!cached) return { success: false, ip: null, query: item, message: "Could not resolve domain to IP" };
-          const r = await lookupSingle(cached, { ...settings, allowDomainLookup: false }, allowedCountries);
+          const r = await lookupSingle(cached, { ...settings, allowDomainLookup: false }, allowedCountries, allowedFields);
           return { ...r.body, query: item };
         }
       }
-      return (await lookupSingle(item, settings, allowedCountries)).body;
+      return (await lookupSingle(item, settings, allowedCountries, allowedFields)).body;
     })
   );
 
@@ -235,18 +246,19 @@ async function handleAdminApi(request, env, url, isHttps, adminBase) {
     const name = String(body.name || "").trim().slice(0, 60);
     if (!name) return json({ success: false, message: "Application name is required" }, 400);
     const allowedCountries = parseCountries(body.allowedCountries);
+    const allowedFields = parseFields(body.allowedFields);
     const days = Number(body.expiresDays || 0);
     const expiresAt = days > 0 ? new Date(Date.now() + days * 86400_000).toISOString() : null;
     const note = String(body.note || "").trim().slice(0, 120);
 
     if (body.action === "update" && body.id && tokens[body.id]) {
-      tokens[body.id] = { ...tokens[body.id], name, note, allowedCountries, ...(body.expiresDays !== undefined ? { expiresAt } : {}) };
+      tokens[body.id] = { ...tokens[body.id], name, note, allowedCountries, allowedFields, ...(body.expiresDays !== undefined ? { expiresAt } : {}) };
       await saveTokens(env, tokens);
       return json({ ok: true, token: tokens[body.id] });
     }
 
     const id = `tk_${randomHex(18)}`;
-    tokens[id] = { id, name, note, allowedCountries, expiresAt, active: true, createdAt: new Date().toISOString() };
+    tokens[id] = { id, name, note, allowedCountries, allowedFields, expiresAt, active: true, createdAt: new Date().toISOString() };
     await saveTokens(env, tokens);
     return json({ ok: true, token: tokens[id] });
   }
@@ -384,7 +396,7 @@ export default {
       if (path.startsWith(`${adminBase}/api/`)) return handleAdminApi(request, env, url, url.protocol === "https:", adminBase);
     }
 
-    const settings = await getSettings(env);
+      const batchRes = await runBatch(postData.ips, settings, auth.allowedCountries, auth.allowedFields);
     const postData = request.method === "POST" ? await readPostInput(request, effectivePath === "/batch") : null;
     if (postData?.mode === "error") return json({ success: false, message: postData.message }, 400);
 
@@ -403,7 +415,7 @@ export default {
     }
 
     const input = postData?.target || extractQueryTarget(url, effectivePath) || request.headers.get("CF-Connecting-IP") || "";
-    const res = await lookupSingle(input, settings, auth.allowedCountries);
+    const res = await lookupSingle(input, settings, auth.allowedCountries, auth.allowedFields);
     recordUsage(env, request, {
       status: res.status === 200 ? "ok" : (res.status === 403 ? "blocked" : "error"),
       type: res.body.type || "other",

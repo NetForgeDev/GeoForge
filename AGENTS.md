@@ -36,12 +36,13 @@
 
 ## 4. KV Schema (`GEOIP_KV`)
 - `settings`: `{ requireAuth: boolean, allowIpv6: boolean, allowDomainLookup: boolean, cacheTtl: number, adminPath: string, cfAccountId: string, cfAnalyticsToken: string, adminPasswordHash: string, sessionSecret: string }`
-- `tokens`: `{ [id: "tk_..."]: { id, name, note, allowedCountries: string[], expiresAt: string|null, active: boolean, createdAt: string } }`
+- `tokens`: `{ [id: "tk_..."]: { id, name, note, allowedCountries: string[], allowedFields: string[], expiresAt: string|null, active: boolean, createdAt: string } }`
 
 ## 5. Standard API Contract
 - **Success (`200`):** `{ success: true, ip, query, type: "IPv4"|"IPv6", continent, continent_code, country, country_code, flag, region, timezone, asn, isp, is_datacenter }`
 - **Error (`400|401|403|404`):** `{ success: false, ip, query, type?, message }`
 - **Batch (`POST /batch`):** Accepts `{ ips: string[] }` (max 500 items; max ~48 unique domain DNS lookups). Returns `{ success: true, count, summary: { ips, uniqueDomains, skippedDomains }, results: [...] }`.
+- **Clean Omission Rule:** Missing optional `.bin` modules (or token-restricted `allowedFields`) omit those keys from JSON completely; `null` is only returned when a module exists and has no data for that IP.
 
 ## 6. Roadmap & Safe Extension Ideas
 1. **IPv6 `/16` Jump Table:** Add a fast prefix index for IPv6 (`2000::/3` or top 16 bits) to cut binary search steps in half.
