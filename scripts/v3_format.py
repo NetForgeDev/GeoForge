@@ -175,4 +175,49 @@ def write_build_reports(out_dir, title, updated_at, sources_meta, file_rows):
     md_text = "\n".join(lines) + "\n"
     with open(os.path.join(out_dir, "BUILD_INFO.md"), "w", encoding="utf-8") as f:
         f.write(md_text)
-    return md_text
+    return entries
+
+
+def build_release_notes(updated_at, sources_meta, global_entries, iran_entries):
+    def fmt_table(entries):
+        rows = ["| File | Description | Format | Rows | Size |", "| :--- | :--- | :--- | ---: | ---: |"]
+        for e in entries:
+            rows.append(f"| `{e['file']}` | {e['description']} | `{e['format']}` | {e['rows']:,} | {e['size']} |")
+        return "\n".join(rows)
+
+    g_bytes = sum(e["bytes"] for e in global_entries)
+    i_bytes = sum(e["bytes"] for e in iran_entries)
+    lines = [
+        f"## GeoForge V3 Modular Release (`{updated_at}`)",
+        "",
+        "| Package | Scope | Files | Uncompressed Size |",
+        "| :--- | :--- | ---: | ---: |",
+        f"| `GeoForge.Global-IPv4_IPv6.zip` | Worldwide (Country, ASN, State, City + CSR Reverse Indexes) | {len(global_entries)} | {fmt_size(g_bytes)} |",
+        f"| `GeoForge.Iran-IPv4_IPv6.zip` | Iran-Only (Country, ASN, Provinces, Cities + CSR Reverse Indexes) | {len(iran_entries)} | {fmt_size(i_bytes)} |",
+        "",
+        "### Data Sources",
+        "| Dataset | Source | Status |",
+        "| :--- | :--- | :--- |",
+    ]
+    for ds_name, s_info in sources_meta.items():
+        if not s_info:
+            lines.append(f"| {ds_name} | `unavailable` | ❌ Skipped |")
+        else:
+            st = f"⚠️ Fallback #{s_info['mirrorIndex']}" if s_info.get("isFallback") else "✅ Primary"
+            lines.append(f"| {ds_name} | `{s_info['label']}` | {st} |")
+    lines += [
+        "",
+        "<details><summary>📦 Global Package File Manifest</summary>",
+        "",
+        fmt_table(global_entries),
+        "",
+        "</details>",
+        "",
+        "<details><summary>🇮🇷 Iran Package File Manifest</summary>",
+        "",
+        fmt_table(iran_entries),
+        "",
+        "</details>",
+        "",
+    ]
+    return "\n".join(lines)

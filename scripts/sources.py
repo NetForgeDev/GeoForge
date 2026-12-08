@@ -8,33 +8,35 @@ import urllib.request
 IPV4_SOURCES = [
     ("cidr", "https://raw.githubusercontent.com/datasets/geoip2-ipv4/main/data/geoip2-ipv4.csv"),
     ("cidr", "https://datahub.io/core/geoip2-ipv4/_r/-/data/geoip2-ipv4.csv"),
-    ("range", "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv4.csv"),
-    ("range", "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-country/dbip-country-ipv4.csv"),
+    ("range", "https://github.com/sapics/ip-location-db/releases/download/latest/geolite2-country-ipv4.csv"),
+    ("range", "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-country-ipv4.csv"),
 ]
 IPV6_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv6.csv",
     "https://github.com/sapics/ip-location-db/releases/download/latest/geolite2-country-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-country/dbip-country-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/user-country/user-country-ipv6.csv",
+    "https://raw.githubusercontent.com/sapics/ip-location-db/main/geolite2-country/geolite2-country-ipv6.csv",
+    "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-country-ipv6.csv",
+    "https://github.com/sapics/ip-location-db/releases/download/latest/user-country-ipv6.csv",
 ]
 ASN4_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/asn/asn-ipv4.csv",
     "https://github.com/sapics/ip-location-db/releases/download/latest/geolite2-asn-ipv4.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-asn/dbip-asn-ipv4.csv",
+    "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-asn-ipv4.csv",
+    "https://raw.githubusercontent.com/sapics/ip-location-db/main/asn/asn-ipv4.csv",
 ]
 ASN6_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/asn/asn-ipv6.csv",
     "https://github.com/sapics/ip-location-db/releases/download/latest/geolite2-asn-ipv6.csv",
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-asn/dbip-asn-ipv6.csv",
+    "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-asn-ipv6.csv",
+    "https://raw.githubusercontent.com/sapics/ip-location-db/main/asn/asn-ipv6.csv",
 ]
 IPTOASN_URL = "https://iptoasn.com/data/ip2asn-combined.tsv.gz"
 CITY4_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-city/dbip-city-ipv4.csv.gz",
     "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv4.csv.gz",
+    "https://github.com/sapics/ip-location-db/releases/download/latest/geolite2-city-ipv4.csv.gz",
+    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-city/dbip-city-ipv4.csv.gz",
 ]
 CITY6_SOURCES = [
-    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-city/dbip-city-ipv6.csv.gz",
     "https://github.com/sapics/ip-location-db/releases/download/latest/dbip-city-ipv6.csv.gz",
+    "https://github.com/sapics/ip-location-db/releases/download/latest/geolite2-city-ipv6.csv.gz",
+    "https://raw.githubusercontent.com/sapics/ip-location-db/main/dbip-city/dbip-city-ipv6.csv.gz",
 ]
 
 
@@ -80,9 +82,12 @@ def make_source_info(url, idx):
 
 def source_label(url):
     parts = url.split("/")
-    if "github.com" in url and len(parts) >= 5:
+    if ("github.com" in url or "raw.githubusercontent.com" in url) and len(parts) >= 5:
         repo = f"{parts[3]}/{parts[4]}"
-        return f"{repo} ({parts[6]})" if "sapics/ip-location-db" in repo and len(parts) >= 7 else repo
+        if "sapics/ip-location-db" in repo:
+            fname = parts[-1].replace(".csv.gz", "").replace(".csv", "")
+            return f"{repo} ({fname})"
+        return repo
     if "datahub.io" in url and len(parts) >= 5:
         return f"datahub.io/{parts[3]}/{parts[4]}"
     return parts[2] if "://" in url else url

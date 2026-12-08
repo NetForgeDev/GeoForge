@@ -6,7 +6,7 @@ import os
 import shutil
 from sources import CITY4_SOURCES, CITY6_SOURCES, load_asn_pair, load_ipv4, load_ipv6, make_source_info, merge_ranges, open_text_stream
 from tz_map import resolve_tz
-from v3_format import MAX_V4, MAX_V6, build_partition, clip_ranges_to_mask, compact_dict, write_build_reports, write_column, write_inverted_index, write_ranges_v4, write_ranges_v6
+from v3_format import MAX_V4, MAX_V6, build_partition, clip_ranges_to_mask, compact_dict, build_release_notes, write_build_reports, write_column, write_inverted_index, write_ranges_v4, write_ranges_v6
 
 root_dir = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 src_dir = os.path.join(root_dir, "src")
@@ -190,7 +190,7 @@ def build():
         "v4Count": len(v4_c), "v6Count": len(v6_c), "asnV4Count": len(asn4), "asnV6Count": len(asn6),
         "stateV4Count": len(state4), "cityV4Count": len(c4_part[0]), "cityV6Count": len(c6_part[0]),
     }
-    md_global = write_v3_bundle(global_dir, "GeoForge Global Modular (V3)", updated_at, sources_meta, [v4_c, asn4, state4], [v6_c, asn6], c4_part, c6_part, {"countries": countries, "asns": asns, "states": states, "cities": cities}, meta)
+    global_entries = write_v3_bundle(global_dir, "GeoForge Global Modular (V3)", updated_at, sources_meta, [v4_c, asn4, state4], [v6_c, asn6], c4_part, c6_part, {"countries": countries, "asns": asns, "states": states, "cities": cities}, meta)
 
     # Copy lightweight Worker base files to src/
     for fname in ("v4-ranges.bin", "v4-country.bin", "v4-asn.bin", "v4-state.bin", "v6-ranges.bin", "v6-country.bin", "v6-asn.bin", "dict.json", "meta.json"):
@@ -206,10 +206,10 @@ def build():
     (ir_ct4, ir_ct6), ir_cities = compact_dict([clip_ranges_to_mask(ir_c4, ir_v4_c), clip_ranges_to_mask(ir_c6, ir_v6_c)], cities, "|||||")
     ir_c4_s, ir_c4_cols = build_partition([ir_ct4], MAX_V4) if ir_ct4 else ([], [[]])
     ir_c6_s, ir_c6_cols = build_partition([ir_ct6], MAX_V6) if ir_ct6 else ([], [[]])
-    md_iran = write_v3_bundle(iran_dir, "GeoForge Iran Modular (V3)", updated_at, sources_meta, [ir_v4_c, ir_asn4, ir_st4], [ir_v6_c, ir_asn6], (ir_c4_s, ir_c4_cols[0]), (ir_c6_s, ir_c6_cols[0]), {"countries": ir_countries, "asns": ir_asns, "states": ir_states, "cities": ir_cities}, meta)
+    iran_entries = write_v3_bundle(iran_dir, "GeoForge Iran Modular (V3)", updated_at, sources_meta, [ir_v4_c, ir_asn4, ir_st4], [ir_v6_c, ir_asn6], (ir_c4_s, ir_c4_cols[0]), (ir_c6_s, ir_c6_cols[0]), {"countries": ir_countries, "asns": ir_asns, "states": ir_states, "cities": ir_cities}, meta)
 
     with open(os.path.join(dist_dir, "RELEASE_NOTES.md"), "w", encoding="utf-8") as f:
-        f.write(f"## GeoForge V3 Modular Release (`{updated_at}`)\n\nTwo modular ZIP packages are included:\n- **`GeoForge.Global-IPv4_IPv6.zip`**: Full worldwide columnar V3 modules + reverse-lookup `*.idx.bin` indexes.\n- **`GeoForge.Iran-IPv4_IPv6.zip`**: Compact Iran-only columnar V3 modules (Country, ASN, Provinces, Cities + reverse indexes).\n\n---\n\n{md_global}\n---\n\n{md_iran}")
+        f.write(build_release_notes(updated_at, sources_meta, global_entries, iran_entries))
     print("Build complete!")
 
 
