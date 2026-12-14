@@ -88,7 +88,7 @@
 
 ## 🔄 حالت‌های اجرای دستی در GitHub Actions
 
-اکشن علاوه بر اجرای خودکار هفتگی (دوشنبه‌ها ساعت 03:00 UTC)، سه حالت دستی دارد:
+اکشن علاوه بر اجرای خودکار هفتگی (دوشنبه‌ها ساعت 03:37 UTC)، سه حالت دستی دارد:
 - **`all`** — ساخت دیتابیس، انتشار Release تاریخ‌دار و دیپلوی ورکر.
 - **`db_only`** — فقط ساخت فایل‌های `.bin` و آپلود در Releases (بدون دیپلوی ورکر).
 - **`deploy_only`** — دانلود `GeoForge.Global-IPv4_IPv6.zip` از آخرین Release (یا `UPSTREAM_REPO`) و استخراج فقط فایل‌های سبک مورد نیاز ورکر (`v4/v6-ranges`, `country`, `asn`, `state`, `dict.json`, `meta.json`). در Releases فقط **۲ پکیج ماژولار V3** (`GeoForge.Global-IPv4_IPv6.zip` و `GeoForge.Iran-IPv4_IPv6.zip`) به همراه گزارش کامل منابع (`BUILD_INFO`) و جدول خودکار در متن Release منتشر می‌شوند.

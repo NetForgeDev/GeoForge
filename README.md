@@ -88,7 +88,7 @@ In your GitHub repository, go to **Settings → Secrets and variables → Action
 
 ## 🔄 GitHub Actions Execution Modes
 
-The workflow runs automatically every **Monday at 03:00 UTC**, or manually via **Actions → Run workflow**:
+The workflow runs automatically every **Monday at 03:37 UTC**, or manually via **Actions → Run workflow**:
 - `all` — Downloads fresh CSVs, builds `.bin` files, publishes a dated Release, and deploys the Worker.
 - `db_only` — Builds `.bin` files and publishes a dated Release without redeploying the Worker.
 - `deploy_only` — Downloads `GeoForge.Global-IPv4_IPv6.zip` from the latest Release (or `UPSTREAM_REPO`), extracts only the lightweight Worker base modules (`v4/v6-ranges`, `country`, `asn`, `state`, `dict.json`, `meta.json`), and deploys the Worker. Releases publish **2 modular V3 ZIPs** (`GeoForge.Global-IPv4_IPv6.zip` and `GeoForge.Iran-IPv4_IPv6.zip`) with `BUILD_INFO` reports and automatic source/size tables in the Release notes.
